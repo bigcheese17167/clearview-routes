@@ -1,0 +1,21 @@
+name: Inspect day (troubleshooting)
+
+on:
+  workflow_dispatch:
+    inputs:
+      date: { description: 'yyyy-mm-dd', required: true }
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          DAY: ${{ inputs.date }}
+        run: |
+          echo "$SA" > "$RUNNER_TEMP/sa.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" node scripts/inspect-day.mjs "$DAY"
