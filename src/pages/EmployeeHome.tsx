@@ -1,3 +1,4 @@
+import { shortAddress } from '../lib/format'
 import { useState } from 'react'
 import { Page } from '../components'
 import { useAuth } from '../lib/auth'
@@ -43,7 +44,7 @@ export default function EmployeeHome() {
                   {open.filter((j) => j !== current).map((j) => (
                     <div key={j.id} className="list-row static">
                       <span className="pcard-n">{jobs.indexOf(j) + 1}</span>
-                      <div className="list-main"><strong>{j.customerName}{j.description ? ` · ${j.description}` : ''}</strong><span className="muted">{j.address}</span></div>
+                      <div className="list-main"><strong>{shortAddress(j.address)}{j.description ? ` · ${j.description}` : ''}</strong><span className="muted">{j.customerName}</span></div>
                     </div>
                   ))}
                 </div>
@@ -56,7 +57,7 @@ export default function EmployeeHome() {
                   {finished.map((j) => (
                     <div key={j.id} className="list-row static">
                       <div className="list-main">
-                        <strong>{j.customerName}</strong>
+                        <strong>{shortAddress(j.address)}</strong>
                         <span className="muted small">{timeOf(j.startedAt) || timeOf(j.finishedAt)}{durationMin(j) ? ` · ${durationMin(j)} min` : ''}</span>
                       </div>
                       <StatusTag status={j.status} />
@@ -92,8 +93,8 @@ function CurrentStop({ j, n, email }: { j: WithId<Job>; n: number; email: string
         {j.kind !== 'regular' && <span className="tag tag-alt">{j.kind === 'side-job' ? 'Side job' : 'One-time'}</span>}
         {started && <span className="tag st-in_progress">Started {timeOf(j.startedAt)}</span>}
       </div>
-      <h1 className="stop-name">{j.customerName}</h1>
-      <p className="stop-address">{j.address}</p>
+      <h1 className="stop-name">{shortAddress(j.address)}</h1>
+      <p className="stop-address">{j.customerName}</p>
       {j.description && <p className="stop-desc">{j.description}</p>}
       {j.notes && <p className="stop-notes">{j.notes}</p>}
 

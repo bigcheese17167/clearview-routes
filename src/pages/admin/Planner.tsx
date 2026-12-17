@@ -7,7 +7,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities'
 import { Page } from '../../components'
 import { saveWeekLayout, useCustomers, type WithId } from '../../lib/data'
-import { WEEKDAYS } from '../../lib/format'
+import { shortAddress, WEEKDAYS } from '../../lib/format'
 import type { Customer } from '../../lib/types'
 
 type Columns = Record<string, string[]>
@@ -152,8 +152,8 @@ function Card({ c, n, overlay }: { c: WithId<Customer>; n?: number; overlay?: bo
     <div className={`pcard ${overlay ? 'pcard-overlay' : ''}`}>
       {n && <span className="pcard-n">{n}</span>}
       <div className="pcard-body">
-        <strong>{c.name}</strong>
-        <span className="muted">{c.address.replace(/, Windsor, ON$/i, '')}</span>
+        <strong>{shortAddress(c.address)}</strong>
+        <span className="muted">{c.name}</span>
       </div>
       <div className="pcard-tags">
         {c.schedule === 'biweekly' && <span className="tag">Bi-wk</span>}

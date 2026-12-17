@@ -4,7 +4,7 @@ import { useCustomers } from '../../lib/data'
 import { downloadCsv, jobsToCsv } from '../../lib/csv'
 import { prettyDate } from '../../lib/dates'
 import { durationMin, timeOf, useCustomerHistory } from '../../lib/jobs'
-import { dayLabel, scheduleLabel } from '../../lib/format'
+import { dayLabel, scheduleLabel, shortAddress } from '../../lib/format'
 import { StatusTag } from '../../status'
 
 export default function CustomerHistory() {
@@ -21,9 +21,9 @@ export default function CustomerHistory() {
       <Link to="/customers" className="back">‹ Customers</Link>
       <div className="page-head">
         <div>
-          <h1>{c?.name ?? jobs?.[0]?.customerName ?? '…'}</h1>
+          <h1>{c ? shortAddress(c.address) : jobs?.[0] ? shortAddress(jobs[0].address) : '…'}</h1>
           <p className="muted">
-            {c?.address}{c ? ` · ${scheduleLabel(c.schedule)}${c.schedule !== 'one-time' ? `, ${dayLabel(c.day)}` : ''}` : ''}{c?.phone ? ` · ${c.phone}` : ''}
+            {c?.name}{c ? ` · ${scheduleLabel(c.schedule)}${c.schedule !== 'one-time' ? `, ${dayLabel(c.day)}` : ''}` : ''}{c?.phone ? ` · ${c.phone}` : ''}
           </p>
         </div>
         <button className="btn btn-ghost-neutral" disabled={!jobs?.length}

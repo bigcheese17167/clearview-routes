@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Field, Modal, Page } from '../../components'
 import { saveCustomer, setCustomerActive, useCustomers, type WithId } from '../../lib/data'
-import { dayLabel, SCHEDULES, scheduleLabel, WEEKDAYS } from '../../lib/format'
+import { dayLabel, SCHEDULES, scheduleLabel, shortAddress, WEEKDAYS } from '../../lib/format'
 import type { Customer } from '../../lib/types'
 
 const blank: Customer = { name: '', address: '', type: 'residential', schedule: 'weekly', crew: 'crew1', active: true }
@@ -51,8 +51,8 @@ export default function Customers() {
         {list.map((c) => (
           <button key={c.id} className={`list-row ${c.active ? '' : 'inactive'}`} onClick={() => setEditing(c)}>
             <div className="list-main">
-              <strong>{c.name}</strong>
-              <span className="muted">{c.address}</span>
+              <strong>{shortAddress(c.address)}</strong>
+              <span className="muted">{c.name}</span>
             </div>
             <div className="list-tags">
               {c.type === 'commercial' && <span className="tag tag-alt">Commercial</span>}

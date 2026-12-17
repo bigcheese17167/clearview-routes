@@ -1,3 +1,4 @@
+import { shortAddress } from '../../lib/format'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Page } from '../../components'
@@ -36,7 +37,7 @@ export default function Dashboard() {
                 <strong>{crew.replace('crew', 'Crew ')}: {finished.length} of {cj.length} done</strong>
                 <div className="progress small-progress"><div className="progress-bar" style={{ width: `${(finished.length / cj.length) * 100}%` }} /></div>
                 <span className="muted small">
-                  {now ? `At ${now.customerName} since ${timeOf(now.startedAt)}` : next ? `Next: ${next.customerName}` : 'Route finished'}
+                  {now ? `At ${shortAddress(now.address)} since ${timeOf(now.startedAt)}` : next ? `Next: ${shortAddress(next.address)}` : 'Route finished'}
                 </span>
                 <span className="muted small">{count('completed')} completed · {count('skipped')} skipped · {count('postponed')} postponed</span>
               </Link>

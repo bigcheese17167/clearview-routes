@@ -15,3 +15,6 @@ export const SCHEDULES: { value: Schedule; label: string }[] = [
   { value: 'one-time', label: 'One-time' },
 ]
 export const scheduleLabel = (s: Schedule) => SCHEDULES.find((x) => x.value === s)?.label ?? s
+
+/** Address as the crew says it: "4190 Mitchell Cres" rather than "4190 Mitchell Cres, Windsor, ON". */
+export const shortAddress = (a: string) => a.replace(/,?\s*Windsor,?\s*(ON|Ontario)?\s*$/i, '').trim() || a

@@ -1,3 +1,4 @@
+import { shortAddress } from '../../lib/format'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { DndContext, KeyboardSensor, PointerSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
@@ -114,8 +115,8 @@ function JobRow({ j, n }: { j: WithId<Job>; n: number }) {
       <span className="drag-handle" {...attributes} {...listeners} aria-label="Drag to reorder">⋮⋮</span>
       <span className="pcard-n">{n}</span>
       <div className="list-main">
-        <strong>{j.customerName}{j.description ? ` · ${j.description}` : ''}</strong>
-        <span className="muted">{j.address}</span>
+        <strong>{shortAddress(j.address)}{j.description ? ` · ${j.description}` : ''}</strong>
+        <span className="muted">{j.customerName}</span>
         {(j.startedAt || j.notes || j.movedFrom) && (
           <span className="muted small">
             {j.startedAt && `${timeOf(j.startedAt)}${j.finishedAt ? `–${timeOf(j.finishedAt)}` : ''}${mins ? ` (${mins} min)` : ''}`}
@@ -180,14 +181,14 @@ function AddJob({ date, crew, customers, nextOrder, onClose }: {
         </div>
         {mode === 'existing' ? (
           picked ? (
-            <div className="picked"><strong>{picked.name}</strong> <span className="muted">{picked.address}</span>
+            <div className="picked"><strong>{shortAddress(picked.address)}</strong> <span className="muted">{picked.name}</span>
               <button type="button" className="link-btn" onClick={() => setPicked(null)}>Change</button></div>
           ) : (
             <Field label="Find customer">
               <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or address" autoFocus />
               {matches.map((c) => (
                 <button type="button" key={c.id} className="list-row" onClick={() => setPicked(c)}>
-                  <div className="list-main"><strong>{c.name}</strong><span className="muted">{c.address}</span></div>
+                  <div className="list-main"><strong>{shortAddress(c.address)}</strong><span className="muted">{c.name}</span></div>
                 </button>
               ))}
             </Field>
