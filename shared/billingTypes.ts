@@ -124,7 +124,7 @@ export interface BillingSettings {
   phone: string
   email: string
   replyTo: string
-  hstNumber?: string // HST is only charged when this is set
+  hstNumber?: string // optional; printed on invoices when set. HST itself is per service.
   defaultTermsDays: number
   etransferEmail: string
   etransferAutoDeposit: boolean

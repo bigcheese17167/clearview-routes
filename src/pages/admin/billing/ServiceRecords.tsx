@@ -61,6 +61,7 @@ export default function ServiceRecords() {
 function RecordForm({ record, onClose }: { record: WithId<ServiceRecord>; onClose: () => void }) {
   const [description, setDescription] = useState(record.description)
   const [price, setPrice] = useState(centsToInput(record.price))
+  const [taxable, setTaxable] = useState(record.tax === 'taxable')
   const [extras, setExtras] = useState(record.extras.map((e) => ({ ...e, input: centsToInput(e.amount) })))
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
@@ -81,8 +82,8 @@ function RecordForm({ record, onClose }: { record: WithId<ServiceRecord>; onClos
       if (!reason.trim()) throw new Error('Say briefly why (for the change log).')
       const change = cancel === undefined
         ? {
-            description, price: money(price, 'Price'),
-            extras: extras.map((e) => ({ noteId: e.noteId, description: e.description, amount: money(e.input, 'Extra'), tax: e.tax })),
+            description, price: money(price, 'Price'), tax: taxable ? 'taxable' as const : 'exempt' as const,
+            extras: extras.map((e) => ({ noteId: e.noteId, description: e.description, amount: money(e.input, 'Extra'), tax: taxable ? 'taxable' as const : 'exempt' as const })),
           }
         : { cancel }
       setBusy(true)
@@ -110,6 +111,7 @@ function RecordForm({ record, onClose }: { record: WithId<ServiceRecord>; onClos
             <Field label="Amount ($)"><input className="input" inputMode="decimal" placeholder="Not set" value={x.input} disabled={locked} onChange={(e) => setExtras(extras.map((y, j) => j === i ? { ...y, input: e.target.value } : y))} /></Field>
           </div>
         ))}
+        <label className="check"><input type="checkbox" checked={taxable} disabled={locked} onChange={(e) => setTaxable(e.target.checked)} /> Charge HST (13%) on this visit</label>
         {!locked && <button type="button" className="link-btn" onClick={() => setExtras([...extras, { description: '', amount: null, tax: record.tax, input: '' }])}>+ Add extra charge</button>}
         {!locked && <Field label="Why the change?"><input className="input" value={reason} placeholder="e.g. Quoted $250 for mulch" onChange={(e) => setReason(e.target.value)} /></Field>}
         {error && <p className="error">{error}</p>}

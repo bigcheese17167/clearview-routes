@@ -18,8 +18,11 @@ export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
   holdOverdueAutomatically: false,
 }
 
-/** HST is charged only once a registration number is saved. */
-export const hstEnabled = (s: Pick<BillingSettings, 'hstNumber'>) => !!s.hstNumber?.trim()
+/**
+ * HST is Liam's choice per service (the "Charge HST" box), whether or not a number is saved.
+ * The registration number is optional: when blank, invoices simply don't print one.
+ */
+export const hstNumberOnInvoice = (s: Pick<BillingSettings, 'hstNumber'>) => s.hstNumber?.trim() || null
 
 /** Canadian GST/HST numbers look like 123456789 RT0001. */
 export const HST_NUMBER = /^\d{9}\s?RT\d{4}$/i

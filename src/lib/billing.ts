@@ -38,7 +38,7 @@ export async function addStandardServices(existing: Set<string>) {
   let n = 0
   for (const s of STANDARD_SERVICES) {
     if (existing.has(s.id)) continue
-    batch.set(doc(db, 'services', s.id), { name: s.name, category: s.category, defaultPrice: null, tax: 'taxable', active: true } satisfies Service)
+    batch.set(doc(db, 'services', s.id), { name: s.name, category: s.category, defaultPrice: null, tax: 'exempt', active: true } satisfies Service)
     n++
   }
   if (n) await batch.commit()

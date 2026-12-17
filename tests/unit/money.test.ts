@@ -55,7 +55,7 @@ describe('invoiceTotals', () => {
     expect(t).toMatchObject({ subtotal: 26000, hst: 3380, total: 29380, balance: 29380 })
     expect(paymentState(t)).toBe('unpaid')
   })
-  it('leaves HST off when the business has no HST number', () => {
+  it('leaves HST off when it is switched off', () => {
     const t = invoiceTotals({ lines: [visit(5000)], hst: { enabled: false, rateBp: ONTARIO_HST_BP } })
     expect(t).toMatchObject({ hst: 0, total: 5000 })
   })
