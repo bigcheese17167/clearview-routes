@@ -22,6 +22,7 @@ jobs:
       - name: Build server functions
         run: npm ci --prefix functions && npm run build --prefix functions
       - run: npm run test:rules
+      - run: npm run test:functions
 
   deploy:
     # Runs only once the Firebase secrets have been added to the repository.

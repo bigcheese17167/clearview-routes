@@ -9,6 +9,8 @@ import Planner from './pages/admin/Planner'
 import DayRoute from './pages/admin/DayRoute'
 import CustomerHistory from './pages/admin/CustomerHistory'
 import EmployeeHome from './pages/EmployeeHome'
+import Services from './pages/admin/billing/Services'
+import BillingSettings from './pages/admin/billing/BillingSettings'
 import CrewCustomers from './pages/crew/CrewCustomers'
 import CrewCustomer from './pages/crew/CrewCustomer'
 
@@ -28,6 +30,9 @@ export default function App() {
           <Route path="/routes" element={<DayRoute />} />
           <Route path="/customers/:id" element={<CustomerHistory />} />
           <Route path="/my-route" element={<EmployeeHome />} />
+          <Route path="/billing" element={<Navigate to="/billing/services" replace />} />
+          <Route path="/billing/services" element={<Services />} />
+          <Route path="/billing/settings" element={<BillingSettings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       ) : (

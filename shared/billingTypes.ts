@@ -8,7 +8,7 @@ export type TaxTreatment = 'taxable' | 'exempt'
 export interface Service {
   name: string // "Weekly mowing", "Fall cleanup"
   category: 'mowing' | 'lawn-care' | 'cleanup' | 'landscaping' | 'winter' | 'extra' | 'custom'
-  defaultPrice: Cents
+  defaultPrice: Cents | null // null until you set a price
   tax: TaxTreatment
   active: boolean
 }

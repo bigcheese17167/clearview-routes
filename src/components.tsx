@@ -17,6 +17,7 @@ export function Header() {
           <NavLink to="/schedule">Schedule</NavLink>
           <NavLink to="/customers">Customers</NavLink>
           <NavLink to="/team">Team</NavLink>
+          <NavLink to="/billing">Invoicing &amp; Payments</NavLink>
         </nav>
       )}
       {a.status === 'ready' && !isAdmin && (

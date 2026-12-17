@@ -44,7 +44,8 @@ export default function DayRoute() {
     setBusy(true); setMsg('')
     try {
       const r = await buildRouteFromSchedule(date, crew, customers, users)
-      setMsg(r.due === 0 ? 'No scheduled customers are due on this day.' : r.added === 0 ? 'Everyone due is already on the route.' : `Added ${r.added} stop${r.added === 1 ? '' : 's'} from the schedule.`)
+      const heldNote = r.held ? ` ${r.held} on billing hold left off.` : ''
+      setMsg((r.due === 0 ? 'No scheduled customers are due on this day.' : r.added === 0 ? 'Everyone due is already on the route.' : `Added ${r.added} stop${r.added === 1 ? '' : 's'} from the schedule.`) + heldNote)
     } catch (e) { setMsg((e as Error).message) }
     setBusy(false)
   }
