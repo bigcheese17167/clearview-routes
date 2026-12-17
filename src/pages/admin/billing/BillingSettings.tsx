@@ -79,6 +79,12 @@ export default function BillingSettings() {
         </fieldset>
 
         <fieldset>
+          <legend>Visits to bill</legend>
+          <label className="check"><input type="checkbox" {...check('autoServiceRecords')} /> Record a charge automatically when a crew completes a job</label>
+          <p className="muted small">Uses the customer's own price, or the service's default. Side jobs and extra work wait on the Visits to bill page for you to price.</p>
+        </fieldset>
+
+        <fieldset>
           <legend>Email and reminders</legend>
           <Field label="Customer replies go to"><input className="input" type="email" {...text('replyTo')} /></Field>
           <div className="form-row">

@@ -25,3 +25,10 @@ export const hstEnabled = (s: Pick<BillingSettings, 'hstNumber'>) => !!s.hstNumb
 export const HST_NUMBER = /^\d{9}\s?RT\d{4}$/i
 
 export const FUNCTIONS_REGION = 'us-central1'
+
+/**
+ * Region for the Firestore triggers. It must match the Firestore database location: us-central1 works for
+ * the default "nam5" (US multi-region). If the database is elsewhere (e.g. northamerica-northeast1),
+ * change this to that location before deploying; the deploy fails with a clear error if it's wrong.
+ */
+export const TRIGGER_REGION = 'us-central1'

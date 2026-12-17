@@ -36,19 +36,36 @@ export interface BillingProfile {
 
 export type ServiceRecordStatus = 'needs-price' | 'unbilled' | 'invoiced' | 'cancelled'
 
-/** serviceRecords/{jobId}: one per completed visit. The job ID as key means a visit can never be charged twice. */
+/** An extra charge on a visit. amount null = Liam still has to price it. */
+export interface ServiceExtra {
+  noteId?: string // jobNotes/{id} it came from, so a note is only added once
+  description: string
+  amount: Cents | null
+  tax: TaxTreatment
+}
+
+/**
+ * serviceRecords/{jobId}: one per completed visit, written by the server when a job is completed.
+ * The job ID as key means a visit can never be charged twice.
+ */
 export interface ServiceRecord {
   customerId: string
+  customerName: string // snapshot
   jobId: string
   date: string // yyyy-mm-dd
   address: string // snapshot
-  serviceId: string
+  kind: 'regular' | 'one-time' | 'side-job'
+  serviceId: string | null // null for side jobs until priced
   description: string
-  price: Cents // agreed price on the day, never changed by later price edits
-  extras: { noteId?: string; description: string; amount: Cents | null; tax: TaxTreatment }[]
+  price: Cents | null // agreed price on the day, never changed by later price edits; null = needs a price
+  extras: ServiceExtra[]
   tax: TaxTreatment
   status: ServiceRecordStatus
+  /** Why it was cancelled: the job was un-completed, or an admin cancelled it. Only "job-undone" comes back by itself. */
+  cancelReason?: 'job-undone' | 'admin'
+  completedBy?: string
   invoiceId?: string
+  corrected?: boolean // an admin changed it by hand (see auditLog)
 }
 
 export type InvoiceStatus = 'draft' | 'approved' | 'sent' | 'partial' | 'paid' | 'overdue' | 'void'
