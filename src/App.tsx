@@ -7,6 +7,7 @@ import Customers from './pages/admin/Customers'
 import Team from './pages/admin/Team'
 import Planner from './pages/admin/Planner'
 import DayRoute from './pages/admin/DayRoute'
+import CustomerHistory from './pages/admin/CustomerHistory'
 import EmployeeHome from './pages/EmployeeHome'
 
 export default function App() {
@@ -23,6 +24,7 @@ export default function App() {
           <Route path="/team" element={<Team />} />
           <Route path="/schedule" element={<Planner />} />
           <Route path="/routes" element={<DayRoute />} />
+          <Route path="/customers/:id" element={<CustomerHistory />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       ) : (

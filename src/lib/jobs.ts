@@ -142,3 +142,87 @@ export async function finishJob(id: string, status: 'completed' | 'skipped' | 'p
     }
   })
 }
+
+/**
+ * Rain delay: moves every job on a day that isn't finished to another day (normally the
+ * next working day), added after that day's existing stops. Completed, skipped and
+ * postponed records are never touched. Each moved job's original stays in history as
+ * "postponed" with a rain note, and the new job remembers the date it came from.
+ */
+export async function rainDelay(date: string, crew: string | null, target: string) {
+  const base = query(collection(db, 'jobs'), where('date', '==', date))
+  const all = (await getDocs(crew ? query(base, where('crew', '==', crew)) : base)).docs
+  const toMove = all
+    .map((d) => ({ id: d.id, ...(d.data() as Job) }))
+    .filter((j) => j.status === 'scheduled' || j.status === 'in_progress')
+    .sort((a, b) => a.order - b.order)
+  if (toMove.length === 0) return { moved: 0, alreadyThere: 0 }
+
+  const targetJobs = (await getDocs(query(collection(db, 'jobs'), where('date', '==', target)))).docs
+  const have = new Set(targetJobs.map((d) => d.id))
+  const maxOrder = new Map<string, number>()
+  targetJobs.forEach((d) => {
+    const j = d.data() as Job
+    maxOrder.set(j.crew, Math.max(maxOrder.get(j.crew) ?? 0, j.order % 1000))
+  })
+  const routes = new Map((await getDocs(query(collection(db, 'routes'), where('date', '==', date)))).docs.map((d) => [d.id, d.data()]))
+
+  const batch = writeBatch(db)
+  let moved = 0, alreadyThere = 0
+  for (const j of toMove) {
+    const newId = target + j.id.slice(j.date.length)
+    batch.update(doc(db, 'jobs', j.id), {
+      status: 'postponed',
+      notes: j.notes ? `${j.notes} · Rain delay to ${target}` : `Rain delay to ${target}`,
+    })
+    if (have.has(newId)) { alreadyThere++; continue }
+    const order = (maxOrder.get(j.crew) ?? 0) + 1
+    maxOrder.set(j.crew, order)
+    const job: Job = {
+      date: target, crew: j.crew, customerId: j.customerId, customerName: j.customerName, address: j.address,
+      kind: j.kind, order, status: 'scheduled', movedFrom: date,
+    }
+    if (j.description) job.description = j.description
+    batch.set(doc(db, 'jobs', newId), job)
+    const fromRoute = routes.get(routeId(date, j.crew))
+    batch.set(doc(db, 'routes', routeId(target, j.crew)), {
+      date: target, crew: j.crew, status: 'planned', ...(fromRoute?.assignedTo ? { assignedTo: fromRoute.assignedTo } : {}),
+    }, { merge: true })
+    moved++
+  }
+  await batch.commit()
+  return { moved, alreadyThere }
+}
+
+/** A customer's full service history, newest first. */
+export function useCustomerHistory(customerId: string) {
+  const [state, setState] = useState<{ id: string; jobs: WithId<Job>[] } | null>(null)
+  const [error, setError] = useState('')
+  useEffect(
+    () =>
+      onSnapshot(
+        query(collection(db, 'jobs'), where('customerId', '==', customerId), orderBy('date', 'desc')),
+        (snap) => setState({ id: customerId, jobs: snap.docs.map((d) => ({ id: d.id, ...(d.data() as Job) })) }),
+        (e) => setError(e.message),
+      ),
+    [customerId],
+  )
+  return { jobs: state?.id === customerId ? state.jobs : null, error }
+}
+
+/** Live view of every crew's jobs on one day (for the dashboard). */
+export function useAllJobsOn(date: string) {
+  const [state, setState] = useState<{ date: string; jobs: WithId<Job>[] } | null>(null)
+  useEffect(
+    () =>
+      onSnapshot(query(collection(db, 'jobs'), where('date', '==', date)), (snap) =>
+        setState({ date, jobs: snap.docs.map((d) => ({ id: d.id, ...(d.data() as Job) })).sort((a, b) => a.order - b.order) })),
+    [date],
+  )
+  return state?.date === date ? state.jobs : null
+}
+
+export async function jobsBetween(from: string, to: string) {
+  const snap = await getDocs(query(collection(db, 'jobs'), where('date', '>=', from), where('date', '<=', to), orderBy('date')))
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Job) }))
+}

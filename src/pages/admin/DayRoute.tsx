@@ -6,7 +6,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { Field, Modal, Page } from '../../components'
 import { saveCustomer, useCustomers, useUsers, type WithId } from '../../lib/data'
 import { addDays, nextWorkingDay, prettyDate, todayLocal, weekdayOf } from '../../lib/dates'
-import { addJob, buildRouteFromSchedule, durationMin, removeJob, saveJobOrder, timeOf, useDayJobs } from '../../lib/jobs'
+import { addJob, buildRouteFromSchedule, rainDelay, durationMin, removeJob, saveJobOrder, timeOf, useDayJobs } from '../../lib/jobs'
 import type { Customer, Job, JobKind } from '../../lib/types'
 import { StatusTag } from '../../status'
 
@@ -23,6 +23,7 @@ export default function DayRoute() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [adding, setAdding] = useState(false)
+  const [raining, setRaining] = useState(false)
   const [localOrder, setLocalOrder] = useState<string[] | null>(null)
 
   const ordered = useMemo(() => {
@@ -82,6 +83,7 @@ export default function DayRoute() {
           {busy ? 'Building…' : ordered.length ? 'Add anyone due from schedule' : 'Build route from schedule'}
         </button>
         <button className="btn btn-ghost-neutral" onClick={() => setAdding(true)}>Add side job or one-time cut</button>
+        <button className="btn btn-ghost-neutral" onClick={() => setRaining(true)}>Rain delay</button>
         {msg && <span className="muted">{msg}</span>}
       </div>
 
@@ -94,6 +96,7 @@ export default function DayRoute() {
       </DndContext>
       {jobs && ordered.length === 0 && <p className="muted empty">No stops yet. Build the route from the schedule, or add a job.</p>}
 
+      {raining && <RainDelay date={date} crew={crew} onClose={() => setRaining(false)} onDone={(m) => { setMsg(m); setRaining(false) }} />}
       {adding && customers && (
         <AddJob date={date} crew={crew} customers={customers} nextOrder={ordered.length ? Math.max(...ordered.map((j) => j.order)) + 1 : 1} onClose={() => setAdding(false)} />
       )}
@@ -209,6 +212,44 @@ function AddJob({ date, crew, customers, nextOrder, onClose }: {
         {error && <p className="error">{error}</p>}
         <div className="form-actions"><button className="btn btn-primary" disabled={saving}>{saving ? 'Adding…' : 'Add to route'}</button></div>
       </form>
+    </Modal>
+  )
+}
+
+function RainDelay({ date, crew, onClose, onDone }: { date: string; crew: string; onClose: () => void; onDone: (msg: string) => void }) {
+  const [scope, setScope] = useState<'crew' | 'all'>('all')
+  const [target, setTarget] = useState(nextWorkingDay(date))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function go() {
+    if (target <= date) return setError('Pick a later day.')
+    setBusy(true)
+    try {
+      const r = await rainDelay(date, scope === 'crew' ? crew : null, target)
+      onDone(r.moved + r.alreadyThere === 0
+        ? 'Nothing left to move: every job on this day is already finished.'
+        : `Moved ${r.moved} unfinished job${r.moved === 1 ? '' : 's'} to ${prettyDate(target)}.${r.alreadyThere ? ` ${r.alreadyThere} were already booked that day.` : ''}`)
+    } catch (e) { setError((e as Error).message); setBusy(false) }
+  }
+
+  return (
+    <Modal title="Rain delay" onClose={onClose}>
+      <div className="form">
+        <p>Every job on <strong>{prettyDate(date)}</strong> that isn't completed, skipped or postponed moves to the end of the new day's route. Completed jobs stay exactly as they are.</p>
+        <div className="segmented">
+          <button type="button" className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>All crews</button>
+          <button type="button" className={scope === 'crew' ? 'on' : ''} onClick={() => setScope('crew')}>Only {crew.replace('crew', 'Crew ')}</button>
+        </div>
+        <Field label="Move to">
+          <input className="input" type="date" value={target} min={addDays(date, 1)} onChange={(e) => setTarget(e.target.value)} />
+        </Field>
+        {error && <p className="error">{error}</p>}
+        <div className="form-actions">
+          <button className="btn btn-ghost-neutral" onClick={onClose} disabled={busy}>Cancel</button>
+          <button className="btn btn-primary" onClick={go} disabled={busy}>{busy ? 'Moving…' : `Move to ${prettyDate(target)}`}</button>
+        </div>
+      </div>
     </Modal>
   )
 }

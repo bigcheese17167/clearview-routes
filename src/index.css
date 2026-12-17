@@ -164,3 +164,6 @@ h2 { font-weight: 600; letter-spacing: -0.02em; margin: 0; font-size: 1.25rem; }
 .list-row.static { cursor: default; align-items: center; flex-wrap: nowrap; }
 .list-row.static .list-main { flex: 1; }
 .big-empty { text-align: center; padding: 2rem 1rem; }
+.back { display: inline-block; color: var(--green); text-decoration: none; margin-bottom: 0.5rem; }
+.small-progress { height: 8px; margin: 0.4rem 0; }
+.history-link { margin-right: auto; text-decoration: none; display: inline-flex; align-items: center; }

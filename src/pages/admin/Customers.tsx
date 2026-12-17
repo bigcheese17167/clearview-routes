@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Field, Modal, Page } from '../../components'
 import { saveCustomer, setCustomerActive, useCustomers, type WithId } from '../../lib/data'
 import { dayLabel, SCHEDULES, scheduleLabel, WEEKDAYS } from '../../lib/format'
@@ -156,6 +157,7 @@ function CustomerForm({ initial, onClose }: { initial: WithId<Customer> | null; 
         </Field>
         {error && <p className="error">{error}</p>}
         <div className="form-actions">
+          {initial && <Link to={`/customers/${initial.id}`} className="btn btn-ghost-neutral history-link">Service history</Link>}
           {initial && (
             <button type="button" className="btn btn-ghost" onClick={toggleActive} disabled={saving}>
               {initial.active ? 'Deactivate' : 'Reactivate'}
