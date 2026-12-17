@@ -25,6 +25,7 @@ export default function App() {
           <Route path="/schedule" element={<Planner />} />
           <Route path="/routes" element={<DayRoute />} />
           <Route path="/customers/:id" element={<CustomerHistory />} />
+          <Route path="/my-route" element={<EmployeeHome />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       ) : (

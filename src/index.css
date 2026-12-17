@@ -199,3 +199,6 @@ h2 { font-weight: 600; letter-spacing: -0.02em; margin: 0; font-size: 1.25rem; }
 .note-where { font-weight: 600; color: var(--ink); text-decoration: none; }
 .note-where:hover { text-decoration: underline; }
 .extra-total { margin: 0.25rem 0; font-weight: 600; color: var(--green); }
+
+.crew-date { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0 0 0.6rem; }
+.input-sm { width: auto; min-height: 36px; padding: 0.3rem 0.6rem; }

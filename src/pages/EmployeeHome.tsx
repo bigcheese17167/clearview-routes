@@ -1,5 +1,6 @@
 import { shortAddress } from '../lib/format'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Page } from '../components'
 import { useAuth } from '../lib/auth'
 import { prettyDate, todayLocal } from '../lib/dates'
@@ -15,9 +16,13 @@ const mapsUrl = (address: string) =>
 export default function EmployeeHome() {
   const a = useAuth()
   const profile = a.status === 'ready' ? a.profile : null
+  const isAdmin = profile?.role === 'admin'
+  // The admin can run any crew's route from the field; employees always see their own crew.
+  const [params, setParams] = useSearchParams()
+  const crew = (isAdmin && params.get('crew')) || profile?.crew || 'crew1'
   const date = todayLocal()
-  const { jobs, error } = useDayJobs(date, profile?.crew ?? 'crew1')
-  const notes = useDayNotes(date, profile?.crew ?? 'crew1')
+  const { jobs, error } = useDayJobs(date, crew)
+  const notes = useDayNotes(date, crew)
   const [noting, setNoting] = useState<WithId<Job> | null>(null)
   const author = { email: profile?.email ?? '', name: profile?.name ?? '' }
 
@@ -29,7 +34,14 @@ export default function EmployeeHome() {
 
   return (
     <Page>
-      <p className="muted crew-date">{prettyDate(date)}</p>
+      <div className="crew-date">
+        <span className="muted">{prettyDate(date)}</span>
+        {isAdmin && (
+          <select className="input input-sm" value={crew} onChange={(e) => setParams({ crew: e.target.value })} aria-label="Crew">
+            {['crew1', 'crew2', 'crew3'].map((c) => <option key={c} value={c}>{c.replace('crew', 'Crew ')}</option>)}
+          </select>
+        )}
+      </div>
       {error && <p className="error">{error}</p>}
       {!jobs ? <p className="muted">Loading your route…</p>
         : jobs.length === 0 ? <div className="card big-empty"><h2>No route today</h2><p className="muted">Nothing is scheduled for your crew today.</p></div>
