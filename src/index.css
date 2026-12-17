@@ -192,3 +192,10 @@ h2 { font-weight: 600; letter-spacing: -0.02em; margin: 0; font-size: 1.25rem; }
 .btn-sm { min-height: 36px; padding: 0.35rem 0.7rem; font-size: 0.85rem; }
 .big-check { font-size: 1.05rem; color: var(--ink); }
 .big-check input { width: 22px; height: 22px; }
+
+.day-notes-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.day-notes-head .toolbar { margin: 0; }
+.notes-feed li { font-size: 0.95rem; }
+.note-where { font-weight: 600; color: var(--ink); text-decoration: none; }
+.note-where:hover { text-decoration: underline; }
+.extra-total { margin: 0.25rem 0; font-weight: 600; color: var(--green); }

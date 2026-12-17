@@ -54,6 +54,9 @@ export interface Job {
   status: JobStatus
   startedAt?: Timestamp // server time
   finishedAt?: Timestamp // server time
+  /** Customer's standing notes for the crew (gate code, dog), copied when the job is created. */
+  info?: string
+  /** Note the crew left when finishing, or a rain-delay note. */
   notes?: string
   completedBy?: string
   movedFrom?: string // yyyy-mm-dd of the day it was rescheduled from

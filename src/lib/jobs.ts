@@ -62,7 +62,7 @@ export async function buildRouteFromSchedule(date: string, crew: string, custome
     const id = jobId(date, c.id)
     if (have.has(id)) continue
     const job: Job = { date, crew, ...snapshotOf(c), kind: 'regular', order: ++order, status: 'scheduled' }
-    if (c.notes) job.notes = c.notes
+    if (c.notes) job.info = c.notes
     batch.set(doc(db, 'jobs', id), job)
     added++
   }
@@ -76,7 +76,7 @@ export async function addJob(date: string, crew: string, c: WithId<Customer>, ki
   for (let n = 1; (await getDoc(doc(db, 'jobs', id))).exists(); n++) id = jobId(date, c.id, n)
   const job: Job = { date, crew, ...snapshotOf(c), kind, order, status: 'scheduled' }
   if (description.trim()) job.description = description.trim()
-  if (c.notes) job.notes = c.notes
+  if (c.notes) job.info = c.notes
   await setDoc(doc(db, 'jobs', id), job)
   await setDoc(doc(db, 'routes', routeId(date, crew)), { date, crew, status: 'planned' }, { merge: true })
 }
@@ -122,6 +122,7 @@ export async function finishJob(id: string, status: 'completed' | 'skipped' | 'p
           kind: j.kind, order: 1000 + (j.order % 1000), status: 'scheduled', movedFrom: j.date,
         }
         if (j.description) job.description = j.description
+        if (j.info) job.info = j.info
         carry = { ref: nextRef, job, route: routeSnap.exists() ? undefined : routeRef }
       }
     }
@@ -176,6 +177,7 @@ export async function rainDelay(date: string, crew: string | null, target: strin
       kind: j.kind, order, status: 'scheduled', movedFrom: date,
     }
     if (j.description) job.description = j.description
+    if (j.info) job.info = j.info
     batch.set(doc(db, 'jobs', newId), job)
     const fromRoute = routes.get(routeId(date, j.crew))
     batch.set(doc(db, 'routes', routeId(target, j.crew)), {
@@ -264,4 +266,10 @@ export async function addNote(job: WithId<Job>, author: { email: string; name: s
 export async function notesBetween(from: string, to: string) {
   const snap = await getDocs(query(collection(db, 'jobNotes'), where('date', '>=', from), where('date', '<=', to)))
   return snap.docs.map((d) => d.data() as JobNote)
+}
+
+/** Every crew's property notes for one day, newest first (admin). */
+export function useAllNotesOn(date: string) {
+  const notes = useNotesQuery(`all_${date}`, () => query(collection(db, 'jobNotes'), where('date', '==', date)))
+  return notes ? [...notes].sort((a, b) => (b.createdAt?.toMillis() ?? Infinity) - (a.createdAt?.toMillis() ?? Infinity)) : null
 }

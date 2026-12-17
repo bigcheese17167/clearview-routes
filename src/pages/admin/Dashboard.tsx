@@ -6,6 +6,7 @@ import { useAuth } from '../../lib/auth'
 import { useCustomers } from '../../lib/data'
 import { downloadCsv, groupNotes, jobsToCsv } from '../../lib/csv'
 import { addDays, prettyDate, todayLocal } from '../../lib/dates'
+import DayNotes from './DayNotes'
 import { jobsBetween, notesBetween, timeOf, useAllJobsOn } from '../../lib/jobs'
 
 export default function Dashboard() {
@@ -45,6 +46,9 @@ export default function Dashboard() {
           })}
         </div>
       )}
+
+      <h3 className="section-label">Notes</h3>
+      <DayNotes />
 
       <h3 className="section-label">Manage</h3>
       <div className="card-grid">

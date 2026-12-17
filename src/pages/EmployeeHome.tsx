@@ -105,7 +105,7 @@ function CurrentStop({ j, n, email, propertyNotes, onNote }: { j: WithId<Job>; n
       <h1 className="stop-name">{shortAddress(j.address)}</h1>
       <p className="stop-address">{j.customerName}</p>
       {j.description && <p className="stop-desc">{j.description}</p>}
-      {j.notes && <p className="stop-notes">{j.notes}</p>}
+      {j.info && <p className="stop-notes">{j.info}</p>}
 
       <NotesList notes={propertyNotes} />
 
