@@ -40,4 +40,13 @@ describe('isDue', () => {
     expect(isDue(b, '2027-05-17', '2027-05-05')).toBe(true) // 12 days later
     expect(isDue(b, '2027-05-10', '2027-05-05')).toBe(false)
   })
+  it('a skipped bi-weekly visit comes back the next week, then the cycle restarts from that cut', () => {
+    const b = c({ schedule: 'biweekly' })
+    // Cut May 3, due May 17 but skipped (last completed is still May 3).
+    expect(isDue(b, '2027-05-17', '2027-05-03')).toBe(true)
+    expect(isDue(b, '2027-05-24', '2027-05-03')).toBe(true) // comes back the very next week
+    // Cut on May 24: next due two weeks after that, not the week after.
+    expect(isDue(b, '2027-05-31', '2027-05-24')).toBe(false)
+    expect(isDue(b, '2027-06-07', '2027-05-24')).toBe(true)
+  })
 })
