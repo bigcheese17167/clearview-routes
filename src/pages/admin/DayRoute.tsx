@@ -143,7 +143,6 @@ export function AddJob({ date, crew, customers, nextOrder, onClose }: {
   date: string; crew: string; customers: WithId<Customer>[]; nextOrder: number; onClose: () => void
 }) {
   const [mode, setMode] = useState<'existing' | 'new'>('existing')
-  const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<WithId<Customer> | null>(null)
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
@@ -153,7 +152,10 @@ export function AddJob({ date, crew, customers, nextOrder, onClose }: {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  const matches = customers.filter((c) => c.active && search && (c.name + c.address).toLowerCase().includes(search.toLowerCase())).slice(0, 6)
+  // Every active customer, sorted by street name then house number, so a street's houses sit together.
+  const street = (a: string) => shortAddress(a).replace(/^\d+\s*/, '')
+  const sorted = customers.filter((c) => c.active).sort((a, b) =>
+    street(a.address).localeCompare(street(b.address)) || shortAddress(a.address).localeCompare(shortAddress(b.address), undefined, { numeric: true }))
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -183,19 +185,15 @@ export function AddJob({ date, crew, customers, nextOrder, onClose }: {
           <button type="button" className={mode === 'new' ? 'on' : ''} onClick={() => setMode('new')}>New customer</button>
         </div>
         {mode === 'existing' ? (
-          picked ? (
-            <div className="picked"><strong>{shortAddress(picked.address)}</strong> <span className="muted">{picked.name}</span>
-              <button type="button" className="link-btn" onClick={() => setPicked(null)}>Change</button></div>
-          ) : (
-            <Field label="Find customer">
-              <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or address" autoFocus />
-              {matches.map((c) => (
-                <button type="button" key={c.id} className="list-row" onClick={() => setPicked(c)}>
-                  <div className="list-main"><strong>{shortAddress(c.address)}</strong><span className="muted">{c.name}</span></div>
-                </button>
+          <Field label="Customer">
+            <select className="input" value={picked?.id ?? ''} autoFocus
+              onChange={(e) => setPicked(sorted.find((c) => c.id === e.target.value) ?? null)}>
+              <option value="">Choose a customer…</option>
+              {sorted.map((c) => (
+                <option key={c.id} value={c.id}>{shortAddress(c.address)} · {c.name}</option>
               ))}
-            </Field>
-          )
+            </select>
+          </Field>
         ) : (
           <>
             <Field label="Name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus /></Field>
