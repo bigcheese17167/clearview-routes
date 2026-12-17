@@ -3,7 +3,7 @@ import type { BillingSettings } from './billingTypes'
 /** Starting values for settings/billing, from what Liam gave us. Editable on the Billing settings page. */
 export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
   businessName: 'ClearView Lawns',
-  address: '1229 County Road 22',
+  address: '1229 County Road 22, ON N0R 1C0',
   phone: '519-567-0478',
   email: 'clearviewlawns519@gmail.com',
   replyTo: 'clearviewlawns519@gmail.com',
