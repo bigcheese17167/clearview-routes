@@ -1,7 +1,10 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './lib/auth'
 import SignIn from './pages/SignIn'
 import NotApproved from './pages/NotApproved'
-import AdminHome from './pages/AdminHome'
+import Dashboard from './pages/admin/Dashboard'
+import Customers from './pages/admin/Customers'
+import Team from './pages/admin/Team'
 import EmployeeHome from './pages/EmployeeHome'
 
 export default function App() {
@@ -9,5 +12,20 @@ export default function App() {
   if (a.status === 'loading') return <div className="loading">Loading…</div>
   if (a.status === 'signed-out') return <SignIn />
   if (a.status === 'not-approved') return <NotApproved email={a.user.email ?? ''} />
-  return a.profile.role === 'admin' ? <AdminHome /> : <EmployeeHome />
+  return (
+    <BrowserRouter>
+      {a.profile.role === 'admin' ? (
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/customers" element={<Customers />} />
+          <Route path="/team" element={<Team />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      ) : (
+        <Routes>
+          <Route path="*" element={<EmployeeHome />} />
+        </Routes>
+      )}
+    </BrowserRouter>
+  )
 }
