@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc --noEmit && esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=lib/index.js --external:firebase-functions --external:firebase-admin",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run test"
+    "test": "vitest run test --no-file-parallelism"
   },
   "dependencies": {
     "firebase-admin": "^14.7.0",
