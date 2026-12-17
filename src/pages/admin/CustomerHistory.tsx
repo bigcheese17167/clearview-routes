@@ -3,7 +3,8 @@ import { Page } from '../../components'
 import { useCustomers } from '../../lib/data'
 import { downloadCsv, jobsToCsv } from '../../lib/csv'
 import { prettyDate } from '../../lib/dates'
-import { durationMin, timeOf, useCustomerHistory } from '../../lib/jobs'
+import { durationMin, timeOf, useCustomerHistory, useCustomerNotes } from '../../lib/jobs'
+import { NotesList } from '../../notes'
 import { dayLabel, scheduleLabel, shortAddress } from '../../lib/format'
 import { StatusTag } from '../../status'
 
@@ -12,6 +13,7 @@ export default function CustomerHistory() {
   const { items } = useCustomers()
   const c = items?.find((x) => x.id === id)
   const { jobs, error } = useCustomerHistory(id)
+  const notes = useCustomerNotes(id)
   const done = (jobs ?? []).filter((j) => j.status === 'completed')
   const mins = done.map(durationMin).filter((m): m is number => m != null)
   const avg = mins.length ? Math.round(mins.reduce((a, b) => a + b, 0) / mins.length) : null
@@ -47,6 +49,7 @@ export default function CustomerHistory() {
                 {j.movedFrom ? ` · moved from ${j.movedFrom}` : ''}
               </span>
               {j.notes && <span className="small">“{j.notes}”</span>}
+              <NotesList notes={notes.get(j.id)} />
             </div>
             <div className="list-tags">
               {j.kind !== 'regular' && <span className="tag tag-alt">{j.kind === 'side-job' ? 'Side job' : 'One-time'}</span>}

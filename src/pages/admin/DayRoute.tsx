@@ -7,8 +7,9 @@ import { CSS } from '@dnd-kit/utilities'
 import { Field, Modal, Page } from '../../components'
 import { saveCustomer, useCustomers, useUsers, type WithId } from '../../lib/data'
 import { addDays, nextWorkingDay, prettyDate, todayLocal, weekdayOf } from '../../lib/dates'
-import { addJob, buildRouteFromSchedule, rainDelay, durationMin, removeJob, saveJobOrder, timeOf, useDayJobs } from '../../lib/jobs'
-import type { Customer, Job, JobKind } from '../../lib/types'
+import { useDayNotes, addJob, buildRouteFromSchedule, rainDelay, durationMin, removeJob, saveJobOrder, timeOf, useDayJobs } from '../../lib/jobs'
+import type { Customer, Job, JobKind, JobNote } from '../../lib/types'
+import { NotesList } from '../../notes'
 import { StatusTag } from '../../status'
 
 export default function DayRoute() {
@@ -19,6 +20,7 @@ export default function DayRoute() {
   const go = (d: string, c = crew) => setParams({ date: d, crew: c })
 
   const { jobs, error } = useDayJobs(date, crew)
+  const notes = useDayNotes(date, crew)
   const { items: customers } = useCustomers()
   const { items: users } = useUsers()
   const [busy, setBusy] = useState(false)
@@ -91,7 +93,7 @@ export default function DayRoute() {
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={ordered.map((j) => j.id)} strategy={verticalListSortingStrategy}>
           <div className="list">
-            {ordered.map((j, i) => <JobRow key={j.id} j={j} n={i + 1} />)}
+            {ordered.map((j, i) => <JobRow key={j.id} j={j} n={i + 1} notes={notes.get(j.id)} />)}
           </div>
         </SortableContext>
       </DndContext>
@@ -105,7 +107,7 @@ export default function DayRoute() {
   )
 }
 
-function JobRow({ j, n }: { j: WithId<Job>; n: number }) {
+function JobRow({ j, n, notes }: { j: WithId<Job>; n: number; notes?: WithId<JobNote>[] }) {
   const locked = j.status !== 'scheduled'
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: j.id })
   const mins = durationMin(j)
@@ -124,6 +126,7 @@ function JobRow({ j, n }: { j: WithId<Job>; n: number }) {
             {j.notes && ` “${j.notes}”`}
           </span>
         )}
+        <NotesList notes={notes} />
       </div>
       <div className="list-tags">
         {j.kind !== 'regular' && <span className="tag tag-alt">{j.kind === 'side-job' ? 'Side job' : 'One-time'}</span>}

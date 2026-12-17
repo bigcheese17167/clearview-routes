@@ -62,3 +62,17 @@ export interface Job {
 export const routeId = (date: string, crew: string) => `${date}_${crew}`
 export const jobId = (date: string, customerId: string, sideJob?: number) =>
   sideJob ? `${date}_${customerId}_side${sideJob}` : `${date}_${customerId}`
+
+/** jobNotes/{auto id}: a note or extra work an employee logs at a property. Never edited by crews. */
+export interface JobNote {
+  jobId: string
+  customerId: string
+  date: string
+  crew: string
+  author: string // email
+  authorName: string
+  text: string
+  extra: boolean // extra work done, e.g. hedge trimming
+  amount?: number // dollars collected for extra work, if any
+  createdAt: Timestamp // server time
+}

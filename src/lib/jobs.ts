@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, orderBy, query, runTransaction, serverTimestamp,
+  addDoc, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, orderBy, query, runTransaction, serverTimestamp,
   setDoc, where, writeBatch,
 } from 'firebase/firestore'
 import { db } from './firebase'
 import { addDays, nextWorkingDay } from './dates'
 import { isDue } from './schedule'
-import { jobId, routeId, type AppUser, type Customer, type Job, type JobKind } from './types'
+import { jobId, routeId, type AppUser, type Customer, type Job, type JobKind, type JobNote } from './types'
 import type { WithId } from './data'
 
 /** Live list of one crew's jobs for one day, in stop order. */
@@ -218,4 +218,45 @@ export function useAllJobsOn(date: string) {
 export async function jobsBetween(from: string, to: string) {
   const snap = await getDocs(query(collection(db, 'jobs'), where('date', '>=', from), where('date', '<=', to), orderBy('date')))
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Job) }))
+}
+
+// ---- Property notes ----
+
+function useNotesQuery(key: string, q: () => ReturnType<typeof query>) {
+  const [state, setState] = useState<{ key: string; notes: WithId<JobNote>[] } | null>(null)
+  useEffect(
+    () => onSnapshot(q(), (snap) => setState({ key, notes: snap.docs.map((d) => ({ id: d.id, ...(d.data() as JobNote) })) })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key],
+  )
+  return state?.key === key ? state.notes : null
+}
+
+/** Notes for one crew's day, grouped by job. */
+export function useDayNotes(date: string, crew: string) {
+  const notes = useNotesQuery(`${date}_${crew}`, () =>
+    query(collection(db, 'jobNotes'), where('crew', '==', crew), where('date', '==', date)))
+  return groupByJob(notes)
+}
+
+export function useCustomerNotes(customerId: string) {
+  const notes = useNotesQuery(customerId, () => query(collection(db, 'jobNotes'), where('customerId', '==', customerId)))
+  return groupByJob(notes)
+}
+
+function groupByJob(notes: WithId<JobNote>[] | null) {
+  const m = new Map<string, WithId<JobNote>[]>()
+  for (const n of [...(notes ?? [])].sort((a, b) => (a.createdAt?.toMillis() ?? Infinity) - (b.createdAt?.toMillis() ?? Infinity))) {
+    m.set(n.jobId, [...(m.get(n.jobId) ?? []), n])
+  }
+  return m
+}
+
+export async function addNote(job: WithId<Job>, author: { email: string; name: string }, text: string, extra: boolean, amount?: number) {
+  const note: Record<string, unknown> = {
+    jobId: job.id, customerId: job.customerId, date: job.date, crew: job.crew,
+    author: author.email, authorName: author.name, text: text.trim(), extra, createdAt: serverTimestamp(),
+  }
+  if (extra && amount && amount > 0) note.amount = Math.round(amount * 100) / 100
+  await addDoc(collection(db, 'jobNotes'), note)
 }

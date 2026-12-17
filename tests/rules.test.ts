@@ -6,7 +6,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { collection, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, Timestamp } from 'firebase/firestore'
+import { addDoc, collection, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, Timestamp } from 'firebase/firestore'
 
 let env: RulesTestEnvironment
 const ADMIN = 'owner@example.com'
@@ -123,5 +123,28 @@ describe('employee job updates', () => {
   })
   it('cannot create a route for another crew', async () => {
     await assertFails(setDoc(doc(as(EMP), 'routes', '2027-05-04_crew2'), { date: '2027-05-04', crew: 'crew2', status: 'planned' }))
+  })
+})
+
+describe('property notes', () => {
+  const note = (over: Record<string, unknown> = {}) => ({
+    jobId: '2027-05-03_c2', customerId: 'c2', date: '2027-05-03', crew: 'crew1', author: EMP, authorName: 'Emp',
+    text: 'Did hedge trimming', extra: true, amount: 50, createdAt: serverTimestamp(), ...over,
+  })
+  it('lets crews add notes, even on a finished job', async () => {
+    await assertSucceeds(addDoc(collection(as(EMP), 'jobNotes'), note()))
+  })
+  it('rejects notes signed as someone else, for another crew, or for a job that does not match', async () => {
+    await assertFails(addDoc(collection(as(EMP), 'jobNotes'), note({ author: ADMIN })))
+    await assertFails(addDoc(collection(as(OTHER), 'jobNotes'), note({ author: OTHER, crew: 'crew2' })))
+    await assertFails(addDoc(collection(as(EMP), 'jobNotes'), note({ customerId: 'c1' })))
+    await assertFails(addDoc(collection(as(EMP), 'jobNotes'), note({ createdAt: Timestamp.fromDate(new Date(2020, 1, 1)) })))
+  })
+  it('crews cannot edit notes; the admin can read them', async () => {
+    let id = ''
+    await env.withSecurityRulesDisabled(async (ctx) => { id = (await addDoc(collection(ctx.firestore(), 'jobNotes'), { ...note(), createdAt: Timestamp.now() })).id })
+    await assertFails(updateDoc(doc(as(EMP), 'jobNotes', id), { amount: 500 }))
+    await assertSucceeds(getDoc(doc(as(ADMIN), 'jobNotes', id)))
+    await assertFails(getDoc(doc(as(OTHER), 'jobNotes', id)))
   })
 })

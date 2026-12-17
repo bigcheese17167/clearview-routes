@@ -185,3 +185,10 @@ h2 { font-weight: 600; letter-spacing: -0.02em; margin: 0; font-size: 1.25rem; }
 .stop-card { border-top: 6px solid var(--green); }
 .small-progress { background: #e1ddd1; }
 .small-progress .progress-bar { background: var(--green); }
+
+.notes { list-style: none; margin: 0.35rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.notes li { background: #f6f3ea; border-radius: 8px; padding: 0.4rem 0.6rem; font-size: 0.9rem; display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.notes li.note-extra { background: #e6f0dc; }
+.btn-sm { min-height: 36px; padding: 0.35rem 0.7rem; font-size: 0.85rem; }
+.big-check { font-size: 1.05rem; color: var(--ink); }
+.big-check input { width: 22px; height: 22px; }

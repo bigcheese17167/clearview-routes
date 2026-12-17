@@ -80,5 +80,23 @@ service cloud.firestore {
         && !('startedAt' in request.resource.data)
         && !('finishedAt' in request.resource.data);
     }
+
+    // Notes and extra work logged at a property. Crews can add, never edit or delete.
+    match /jobNotes/{noteId} {
+      allow read, write: if isAdmin();
+      allow read: if isEmployee() && myCrew(resource.data);
+      allow create: if isEmployee()
+        && request.resource.data.keys().hasOnly(['jobId', 'customerId', 'date', 'crew', 'author', 'authorName', 'text', 'extra', 'amount', 'createdAt'])
+        && request.resource.data.author == email()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+        && request.resource.data.extra is bool
+        && (!('amount' in request.resource.data) || (request.resource.data.amount is number && request.resource.data.amount >= 0))
+        && myCrew(request.resource.data)
+        // The note must match a real job of this crew.
+        && get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.crew == me().crew
+        && get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.customerId == request.resource.data.customerId
+        && get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.date == request.resource.data.date;
+    }
   }
 }

@@ -3,9 +3,10 @@ import { useState } from 'react'
 import { Page } from '../components'
 import { useAuth } from '../lib/auth'
 import { prettyDate, todayLocal } from '../lib/dates'
-import { durationMin, finishJob, startJob, timeOf, useDayJobs } from '../lib/jobs'
+import { durationMin, finishJob, startJob, timeOf, useDayJobs, useDayNotes } from '../lib/jobs'
+import { AddNote, NotesList } from '../notes'
 import type { WithId } from '../lib/data'
-import type { Job } from '../lib/types'
+import type { Job, JobNote } from '../lib/types'
 import { StatusTag } from '../status'
 
 const mapsUrl = (address: string) =>
@@ -16,6 +17,9 @@ export default function EmployeeHome() {
   const profile = a.status === 'ready' ? a.profile : null
   const date = todayLocal()
   const { jobs, error } = useDayJobs(date, profile?.crew ?? 'crew1')
+  const notes = useDayNotes(date, profile?.crew ?? 'crew1')
+  const [noting, setNoting] = useState<WithId<Job> | null>(null)
+  const author = { email: profile?.email ?? '', name: profile?.name ?? '' }
 
   const open = (jobs ?? []).filter((j) => j.status === 'scheduled' || j.status === 'in_progress')
   // A job already started comes first; otherwise the next scheduled stop.
@@ -35,7 +39,7 @@ export default function EmployeeHome() {
               <div className="progress-bar" style={{ width: `${(finished.length / jobs.length) * 100}%` }} />
               <span>{finished.length} of {jobs.length} stops done · {doneCount} cut</span>
             </div>
-            {current ? <CurrentStop key={current.id} j={current} n={jobs.indexOf(current) + 1} email={profile?.email ?? ''} />
+            {current ? <CurrentStop key={current.id} j={current} n={jobs.indexOf(current) + 1} email={profile?.email ?? ''} propertyNotes={notes.get(current.id)} onNote={() => setNoting(current)} />
               : <div className="card big-empty"><h2>Route complete</h2><p className="muted">Nice work. Every stop is done.</p></div>}
             {open.length > 1 && (
               <>
@@ -59,8 +63,12 @@ export default function EmployeeHome() {
                       <div className="list-main">
                         <strong>{shortAddress(j.address)}</strong>
                         <span className="muted small">{timeOf(j.startedAt) || timeOf(j.finishedAt)}{durationMin(j) ? ` · ${durationMin(j)} min` : ''}</span>
+                        <NotesList notes={notes.get(j.id)} />
                       </div>
-                      <StatusTag status={j.status} />
+                      <div className="list-tags">
+                        <StatusTag status={j.status} />
+                        <button className="btn btn-ghost-neutral btn-sm" onClick={() => setNoting(j)}>+ Note</button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -68,11 +76,12 @@ export default function EmployeeHome() {
             )}
           </>
         )}
+      {noting && <AddNote job={noting} author={author} onClose={() => setNoting(null)} />}
     </Page>
   )
 }
 
-function CurrentStop({ j, n, email }: { j: WithId<Job>; n: number; email: string }) {
+function CurrentStop({ j, n, email, propertyNotes, onNote }: { j: WithId<Job>; n: number; email: string; propertyNotes?: WithId<JobNote>[]; onNote: () => void }) {
   const [finishing, setFinishing] = useState(false)
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
@@ -98,7 +107,12 @@ function CurrentStop({ j, n, email }: { j: WithId<Job>; n: number; email: string
       {j.description && <p className="stop-desc">{j.description}</p>}
       {j.notes && <p className="stop-notes">{j.notes}</p>}
 
-      <a className="btn btn-outline btn-block" href={mapsUrl(j.address)} target="_blank" rel="noreferrer">Navigate</a>
+      <NotesList notes={propertyNotes} />
+
+      <div className="finish-row">
+        <a className="btn btn-outline btn-block" href={mapsUrl(j.address)} target="_blank" rel="noreferrer">Navigate</a>
+        <button className="btn btn-outline" onClick={onNote}>+ Add note</button>
+      </div>
 
       {!finishing ? (
         started ? (
