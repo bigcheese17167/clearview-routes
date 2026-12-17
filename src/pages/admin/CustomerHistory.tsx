@@ -29,7 +29,7 @@ export default function CustomerHistory() {
           </p>
         </div>
         <button className="btn btn-ghost-neutral" disabled={!jobs?.length}
-          onClick={() => jobs && downloadCsv(`${(c?.name ?? 'customer').replace(/\W+/g, '-')}-history.csv`, jobsToCsv(jobs))}>
+          onClick={() => jobs && downloadCsv(`${(c?.name ?? 'customer').replace(/\W+/g, '-')}-history.csv`, jobsToCsv(jobs, notes))}>
           Export CSV
         </button>
       </div>

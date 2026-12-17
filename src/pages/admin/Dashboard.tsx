@@ -4,9 +4,9 @@ import { Link } from 'react-router-dom'
 import { Page } from '../../components'
 import { useAuth } from '../../lib/auth'
 import { useCustomers } from '../../lib/data'
-import { downloadCsv, jobsToCsv } from '../../lib/csv'
+import { downloadCsv, groupNotes, jobsToCsv } from '../../lib/csv'
 import { addDays, prettyDate, todayLocal } from '../../lib/dates'
-import { jobsBetween, timeOf, useAllJobsOn } from '../../lib/jobs'
+import { jobsBetween, notesBetween, timeOf, useAllJobsOn } from '../../lib/jobs'
 
 export default function Dashboard() {
   const a = useAuth()
@@ -69,9 +69,9 @@ function Export() {
   async function go() {
     setBusy(true); setMsg('')
     try {
-      const jobs = await jobsBetween(from, to)
+      const [jobs, notes] = await Promise.all([jobsBetween(from, to), notesBetween(from, to)])
       if (!jobs.length) setMsg('No jobs in that range.')
-      else downloadCsv(`clearview-history-${from}-to-${to}.csv`, jobsToCsv(jobs))
+      else downloadCsv(`clearview-history-${from}-to-${to}.csv`, jobsToCsv(jobs, groupNotes(notes)))
     } catch (e) { setMsg((e as Error).message) }
     setBusy(false)
   }

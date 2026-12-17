@@ -260,3 +260,8 @@ export async function addNote(job: WithId<Job>, author: { email: string; name: s
   if (extra && amount && amount > 0) note.amount = Math.round(amount * 100) / 100
   await addDoc(collection(db, 'jobNotes'), note)
 }
+
+export async function notesBetween(from: string, to: string) {
+  const snap = await getDocs(query(collection(db, 'jobNotes'), where('date', '>=', from), where('date', '<=', to)))
+  return snap.docs.map((d) => d.data() as JobNote)
+}
