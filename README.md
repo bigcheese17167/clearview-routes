@@ -26,11 +26,10 @@ The rules in `firestore.rules` enforce the permissions on Google's side:
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in from Firebase console > Project settings > Web app
 npm run dev
 npm run test:rules           # security rules tests (needs Java 25)
 ```
 
 ## Deploy
 
-Pushing to `main` runs lint, build and the rules tests, then deploys hosting and rules once these repository secrets exist: `FIREBASE_SERVICE_ACCOUNT` (service account JSON), `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`.
+Pushing to `main` runs lint, build and the rules tests, then deploys hosting and rules to the `clearview-routes` Firebase project once the `FIREBASE_SERVICE_ACCOUNT` repository secret (service account JSON key) exists. The public Firebase web config lives in `.env.production`.
