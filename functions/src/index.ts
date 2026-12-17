@@ -9,3 +9,7 @@ setGlobalOptions({ maxInstances: 5 })
 
 export { saveBillingProfile } from './billingProfiles'
 export { correctServiceRecord, onJobNoteCreated, onJobWritten } from './serviceRecords'
+export {
+  approveInvoices, buildMonthlyDrafts, createCreditNote, createInvoiceDraft, deleteInvoiceDraft, duplicateInvoice,
+  getInvoicePdf, monthlyDrafts, refreshInvoiceDraft, updateInvoiceDraft, voidInvoice,
+} from './invoices'

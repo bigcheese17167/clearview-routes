@@ -1,0 +1,271 @@
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Field, Modal, Page } from '../../../components'
+import {
+  approveInvoices, createCreditNote, deleteInvoiceDraft, duplicateInvoice, openInvoicePdf, refreshInvoiceDraft, STATUS_LABEL,
+  updateInvoiceDraft, useCreditNotes, useInvoice, voidInvoice,
+} from '../../../lib/invoices'
+import type { WithId } from '../../../lib/data'
+import type { Invoice, InvoiceLine } from '../../../../shared/billingTypes'
+import { formatLongDate, formatShortDate } from '../../../../shared/dates'
+import { formatMonth } from '../../../../shared/invoices'
+import { formatCAD, toCents } from '../../../../shared/money'
+import { BillingNav, centsToInput } from './BillingNav'
+
+export default function InvoiceDetail() {
+  const { id = '' } = useParams()
+  const { invoice, error } = useInvoice(id)
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const [notice, setNotice] = useState('')
+  const [modal, setModal] = useState<'edit' | 'void' | 'credit' | null>(null)
+  const notes = useCreditNotes(id)
+
+  async function act(work: () => Promise<string | void>) {
+    setProblem(''); setNotice(''); setBusy(true)
+    try { const m = await work(); if (m) setNotice(m) } catch (e) { setProblem((e as Error).message) } finally { setBusy(false) }
+  }
+
+  if (invoice === undefined) return <Page><p className="muted">Loading…</p></Page>
+  if (invoice === null) return <Page><p className="muted">This invoice no longer exists. <Link to="/billing/invoices">Back to invoices</Link></p></Page>
+  const inv = invoice
+  const draft = inv.status === 'draft'
+  const issued = !draft && inv.status !== 'void'
+
+  const approve = () => {
+    if (!window.confirm(`Approve this invoice for ${formatCAD(inv.total)}? It gets an invoice number and can no longer be edited.`)) return
+    void act(async () => {
+      const r = (await approveInvoices({ invoiceIds: [inv.id] })).results[0]
+      if (r.status === 'error') throw new Error(r.message)
+      return `Approved as ${r.number ?? inv.number}.`
+    })
+  }
+  const remove = () => {
+    if (!window.confirm('Delete this draft? Its visits go back to Ready to bill.')) return
+    void act(async () => { await deleteInvoiceDraft({ invoiceId: inv.id }); navigate('/billing/invoices') })
+  }
+
+  return (
+    <Page>
+      <h1>Invoicing &amp; Payments</h1>
+      <BillingNav />
+      <p><Link to="/billing/invoices">← All invoices</Link></p>
+      <section className="card">
+        <div className="page-head">
+          <div>
+            <h2>{inv.number ?? 'Draft invoice'} · {inv.billTo.name}</h2>
+            <p className="muted small">
+              {STATUS_LABEL[inv.status]}
+              {inv.period ? ` · ${formatMonth(inv.period.from)}` : inv.source === 'duplicate' ? ' · copy' : ' · one-time'}
+              {inv.issueDate ? ` · issued ${formatLongDate(inv.issueDate)}` : ''}
+              {inv.dueDate ? ` · due ${formatLongDate(inv.dueDate)}` : ''}
+            </p>
+          </div>
+          <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => void act(() => openInvoicePdf(inv.id))}>{draft ? 'Preview PDF' : 'PDF'}</button>
+        </div>
+        {inv.status === 'void' && <p className="notice">Void: {inv.voidReason}</p>}
+        {draft && !inv.billTo.emails.length && <p className="notice">No billing email on file for this customer. Add one on their customer page before emailing goes live.</p>}
+        <dl className="facts">
+          <dt>Bill to</dt><dd>{inv.billTo.name}{inv.billTo.address ? `, ${inv.billTo.address}` : ''}{inv.billTo.emails.length ? ` · ${inv.billTo.emails.join(', ')}` : ''}</dd>
+          <dt>Service address</dt><dd>{inv.serviceAddress || '-'}</dd>
+          {inv.prepaidUsed > 0 && <><dt>Prepaid used</dt><dd>{formatCAD(inv.prepaidUsed)}</dd></>}
+          {inv.note && <><dt>Note</dt><dd>{inv.note}</dd></>}
+        </dl>
+        <table className="table invoice-lines">
+          <thead><tr><th>Date</th><th>Description</th><th className="num">Qty</th><th className="num">Amount</th></tr></thead>
+          <tbody>
+            {inv.lines.map((l, i) => (
+              <tr key={i}>
+                <td>{l.date ? formatShortDate(l.date) : ''}</td>
+                <td>{l.description}{l.tax === 'exempt' && inv.hst.enabled ? ' (no HST)' : ''}{l.detail && <div className="muted small">{l.detail}</div>}</td>
+                <td className="num">{l.quantity}</td>
+                <td className="num">{formatCAD(Math.round(l.unitPrice * l.quantity))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <dl className="facts totals">
+          <dt>Subtotal</dt><dd>{formatCAD(inv.subtotal)}</dd>
+          {inv.discounts.map((d, i) => <Pair key={i} k={d.description} v={`-${formatCAD(d.amount)}`} />)}
+          {inv.hst.enabled ? <Pair k={`HST ${inv.hst.rateBp / 100}%`} v={formatCAD(inv.hstAmount)} /> : <Pair k="HST" v="Not charged (no HST number in settings)" />}
+          <dt><strong>Total</strong></dt><dd><strong>{formatCAD(inv.total)}</strong></dd>
+          {inv.creditNoteTotal > 0 && <Pair k="Credit notes" v={`-${formatCAD(inv.creditNoteTotal)}`} />}
+          {inv.paid !== 0 && <Pair k="Paid" v={`-${formatCAD(inv.paid)}`} />}
+          {issued && <><dt><strong>Balance owing</strong></dt><dd><strong>{formatCAD(inv.balance)}</strong></dd></>}
+        </dl>
+        {notes.length > 0 && (
+          <p className="muted small">Credit notes: {notes.map((n) => `${n.number} ${formatCAD(n.amount)} (${n.reason})`).join(' · ')}</p>
+        )}
+        {notice && <p className="notice">{notice}</p>}
+        {(problem || error) && <p className="error">{problem || error}</p>}
+        <div className="form-actions" style={{ flexWrap: 'wrap' }}>
+          {draft && <>
+            <button className="btn btn-ghost" disabled={busy} onClick={remove}>Delete draft</button>
+            <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => void act(async () => { await refreshInvoiceDraft({ invoiceId: inv.id }); return 'Refreshed with the latest visits and prices.' })}>Refresh</button>
+            <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => setModal('edit')}>Edit</button>
+            <button className="btn btn-primary" disabled={busy} onClick={approve}>Approve</button>
+          </>}
+          {issued && <>
+            {inv.paid === 0 && <button className="btn btn-ghost" disabled={busy} onClick={() => setModal('void')}>Void</button>}
+            {inv.balance > 0 && <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => setModal('credit')}>Credit note</button>}
+          </>}
+          {!draft && <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => void act(async () => { const r = await duplicateInvoice({ invoiceId: inv.id }); navigate(`/billing/invoices/${r.invoiceId}`) })}>Copy to new draft</button>}
+        </div>
+      </section>
+      {modal === 'edit' && <EditDraft invoice={inv} onClose={() => setModal(null)} />}
+      {modal === 'void' && <VoidForm invoice={inv} onClose={() => setModal(null)} />}
+      {modal === 'credit' && <CreditForm invoice={inv} onClose={() => setModal(null)} />}
+    </Page>
+  )
+}
+
+const Pair = ({ k, v }: { k: string; v: string }) => <><dt>{k}</dt><dd>{v}</dd></>
+
+type LineInput = { description: string; detail?: string; quantity: string; price: string; taxable: boolean }
+
+function EditDraft({ invoice, onClose }: { invoice: WithId<Invoice>; onClose: () => void }) {
+  const visitIds = [...new Set(invoice.lines.filter((l) => l.serviceRecordId).map((l) => l.serviceRecordId!))]
+  const [removed, setRemoved] = useState<string[]>([])
+  const [lines, setLines] = useState<LineInput[]>(invoice.lines.filter((l) => l.manual).map((l) => ({
+    description: l.description, detail: l.detail, quantity: String(l.quantity), price: centsToInput(l.unitPrice), taxable: l.tax === 'taxable',
+  })))
+  const [discounts, setDiscounts] = useState(invoice.discounts.map((d) => ({ description: d.description, amount: centsToInput(d.amount) })))
+  const [note, setNote] = useState(invoice.note ?? '')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const firstLine = (id: string) => invoice.lines.find((l) => l.serviceRecordId === id)!
+
+  async function save() {
+    setError('')
+    try {
+      const manualLines: InvoiceLine[] = lines.map((l) => {
+        if (!l.description.trim()) throw new Error('Each line needs a description.')
+        const unitPrice = toCents(l.price || '0')
+        if (unitPrice < 0) throw new Error('Use a discount instead of a negative price.')
+        return { description: l.description.trim(), ...(l.detail ? { detail: l.detail } : {}), quantity: Number(l.quantity) || 1, unitPrice, tax: l.taxable ? 'taxable' : 'exempt' }
+      })
+      const ds = discounts.filter((d) => d.description.trim() || d.amount.trim()).map((d) => {
+        if (!d.description.trim()) throw new Error('Each discount needs a description.')
+        return { description: d.description.trim(), amount: toCents(d.amount) }
+      })
+      setBusy(true)
+      await updateInvoiceDraft({ invoiceId: invoice.id, manualLines, discounts: ds, removeRecordIds: removed, note })
+      onClose()
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy(false)
+    }
+  }
+
+  const setLine = (i: number, patch: Partial<LineInput>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
+
+  return (
+    <Modal title="Edit draft" onClose={onClose}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); void save() }}>
+        {visitIds.length > 0 && <fieldset>
+          <legend>Visits</legend>
+          <p className="muted small">To change a visit's price, fix it on Visits to bill; this draft updates by itself. Untick a visit to leave it for a later invoice.</p>
+          {visitIds.map((rid) => (
+            <label key={rid} className="check">
+              <input type="checkbox" checked={!removed.includes(rid)} onChange={(e) => setRemoved(e.target.checked ? removed.filter((x) => x !== rid) : [...removed, rid])} />
+              {firstLine(rid).date ? formatShortDate(firstLine(rid).date!) : ''} {firstLine(rid).description}
+            </label>
+          ))}
+        </fieldset>}
+        <fieldset>
+          <legend>Other lines</legend>
+          {lines.map((l, i) => (
+            <div key={i} className="form-row" style={{ gridTemplateColumns: '2fr 0.6fr 1fr auto' }}>
+              <Field label="Description"><input className="input" value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} /></Field>
+              <Field label="Qty"><input className="input" inputMode="decimal" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} /></Field>
+              <Field label="Price ($)"><input className="input" inputMode="decimal" value={l.price} onChange={(e) => setLine(i, { price: e.target.value })} /></Field>
+              <div>
+                <label className="check"><input type="checkbox" checked={l.taxable} onChange={(e) => setLine(i, { taxable: e.target.checked })} /> HST</label>
+                <button type="button" className="link-btn" onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove</button>
+              </div>
+            </div>
+          ))}
+          <button type="button" className="link-btn" onClick={() => setLines([...lines, { description: '', quantity: '1', price: '', taxable: true }])}>+ Add a line</button>
+        </fieldset>
+        <fieldset>
+          <legend>Discounts (before HST)</legend>
+          {discounts.map((d, i) => (
+            <div key={i} className="form-row" style={{ gridTemplateColumns: '2fr 1fr auto' }}>
+              <Field label="Description"><input className="input" value={d.description} placeholder="e.g. Loyalty discount" onChange={(e) => setDiscounts(discounts.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} /></Field>
+              <Field label="Amount ($)"><input className="input" inputMode="decimal" value={d.amount} onChange={(e) => setDiscounts(discounts.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} /></Field>
+              <button type="button" className="link-btn" onClick={() => setDiscounts(discounts.filter((_, j) => j !== i))}>Remove</button>
+            </div>
+          ))}
+          <button type="button" className="link-btn" onClick={() => setDiscounts([...discounts, { description: '', amount: '' }])}>+ Add a discount</button>
+        </fieldset>
+        <Field label="Note on the invoice (optional)"><textarea className="input" rows={2} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></Field>
+        {error && <p className="error">{error}</p>}
+        <div className="form-actions">
+          <button type="button" className="btn btn-ghost-neutral" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={busy}>Save draft</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function VoidForm({ invoice, onClose }: { invoice: WithId<Invoice>; onClose: () => void }) {
+  const [reason, setReason] = useState('')
+  const [rebill, setRebill] = useState(true)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit() {
+    setError(''); setBusy(true)
+    try { await voidInvoice({ invoiceId: invoice.id, reason, releaseVisits: rebill }); onClose() } catch (e) { setError((e as Error).message); setBusy(false) }
+  }
+  return (
+    <Modal title={`Void ${invoice.number}`} onClose={onClose}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+        <p className="muted small">The invoice keeps its number and is marked VOID. Nothing is deleted.</p>
+        <Field label="Why?"><input className="input" value={reason} placeholder="e.g. Billed the wrong customer" onChange={(e) => setReason(e.target.value)} /></Field>
+        {invoice.recordIds.length > 0 && <>
+          <label className="check"><input type="radio" checked={rebill} onChange={() => setRebill(true)} /> Put its visits back in Ready to bill (to invoice them again)</label>
+          <label className="check"><input type="radio" checked={!rebill} onChange={() => setRebill(false)} /> Don't charge for its visits</label>
+        </>}
+        {error && <p className="error">{error}</p>}
+        <div className="form-actions">
+          <button type="button" className="btn btn-ghost-neutral" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={busy}>Void invoice</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function CreditForm({ invoice, onClose }: { invoice: WithId<Invoice>; onClose: () => void }) {
+  const [amount, setAmount] = useState('')
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit() {
+    setError('')
+    try {
+      const cents = toCents(amount)
+      setBusy(true)
+      await createCreditNote({ invoiceId: invoice.id, amount: cents, reason })
+      onClose()
+    } catch (e) { setError((e as Error).message); setBusy(false) }
+  }
+  return (
+    <Modal title={`Credit note on ${invoice.number}`} onClose={onClose}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+        <p className="muted small">Takes money off what's owing (up to {formatCAD(invoice.balance)}). Enter the amount including HST.</p>
+        <div className="form-row">
+          <Field label="Amount ($)"><input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label="Reason"><input className="input" value={reason} placeholder="e.g. Missed cut on May 17" onChange={(e) => setReason(e.target.value)} /></Field>
+        </div>
+        {error && <p className="error">{error}</p>}
+        <div className="form-actions">
+          <button type="button" className="btn btn-ghost-neutral" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={busy}>Issue credit note</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

@@ -15,6 +15,7 @@ export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
   autoSendMonthly: false,
   autoReminders: true,
   autoServiceRecords: false,
+  autoMonthlyDrafts: false,
   holdOverdueAutomatically: false,
 }
 
