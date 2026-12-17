@@ -12,6 +12,7 @@ export function Header() {
       {isAdmin && (
         <nav className="topnav">
           <NavLink to="/" end>Dashboard</NavLink>
+          <NavLink to="/schedule">Schedule</NavLink>
           <NavLink to="/customers">Customers</NavLink>
           <NavLink to="/team">Team</NavLink>
         </nav>
@@ -23,11 +24,11 @@ export function Header() {
   )
 }
 
-export function Page({ children }: { children: ReactNode }) {
+export function Page({ children, wide }: { children: ReactNode; wide?: boolean }) {
   return (
     <>
       <Header />
-      <main className="page">{children}</main>
+      <main className={`page ${wide ? 'page-wide' : ''}`}>{children}</main>
     </>
   )
 }

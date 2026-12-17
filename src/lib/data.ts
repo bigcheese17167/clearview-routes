@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
-  addDoc, collection, doc, onSnapshot, orderBy, query, setDoc, updateDoc,
+  addDoc, collection, deleteField, doc, onSnapshot, orderBy, query, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore'
 import { db } from './firebase'
 import type { AppUser, Customer } from './types'
@@ -47,3 +47,16 @@ export async function saveUser(u: AppUser) {
 
 export const setUserActive = (email: string, active: boolean) =>
   updateDoc(doc(db, 'users', email), { active })
+
+/** Saves a week layout: each customer's day and stop number, in one atomic write. */
+export async function saveWeekLayout(columns: Record<string, string[]>) {
+  const batch = writeBatch(db)
+  for (const [day, ids] of Object.entries(columns)) {
+    ids.forEach((id, i) =>
+      batch.update(doc(db, 'customers', id), day === 'unassigned'
+        ? { day: deleteField(), routeOrder: deleteField() }
+        : { day, routeOrder: i + 1 }),
+    )
+  }
+  await batch.commit()
+}

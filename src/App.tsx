@@ -5,6 +5,7 @@ import NotApproved from './pages/NotApproved'
 import Dashboard from './pages/admin/Dashboard'
 import Customers from './pages/admin/Customers'
 import Team from './pages/admin/Team'
+import Planner from './pages/admin/Planner'
 import EmployeeHome from './pages/EmployeeHome'
 
 export default function App() {
@@ -19,6 +20,7 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/customers" element={<Customers />} />
           <Route path="/team" element={<Team />} />
+          <Route path="/schedule" element={<Planner />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       ) : (

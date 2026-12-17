@@ -103,3 +103,21 @@ h2 { font-weight: 600; letter-spacing: -0.02em; margin: 0; font-size: 1.25rem; }
 .field { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; color: var(--muted); }
 .field .input { color: var(--ink); font-size: 1rem; }
 .form-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.25rem; }
+
+.page-wide { max-width: 1500px; }
+.btn-ghost-neutral { background: transparent; color: var(--muted); border: 1px solid #d6d2c6; }
+.planner { display: grid; grid-template-columns: repeat(7, minmax(170px, 1fr)); gap: 0.6rem; overflow-x: auto; padding-bottom: 1rem; align-items: start; }
+.planner-col { background: var(--surface-2); border-radius: var(--radius); padding: 0.5rem; min-height: 200px; display: flex; flex-direction: column; }
+.planner-pool { background: #e6f0dc; }
+.planner-col.is-over { outline: 2px dashed var(--green-light); }
+.planner-col-head { display: flex; justify-content: space-between; padding: 0.25rem 0.4rem 0.5rem; }
+.planner-drop { display: flex; flex-direction: column; gap: 0.4rem; flex: 1; min-height: 120px; }
+.planner-empty { color: var(--muted); font-size: 0.85rem; text-align: center; margin: 1.5rem 0; }
+.pcard { display: flex; align-items: center; gap: 0.5rem; background: var(--surface); border: 1px solid #ddd9cd; border-radius: 10px; padding: 0.55rem 0.6rem; cursor: grab; touch-action: manipulation; user-select: none; }
+.pcard-overlay { cursor: grabbing; box-shadow: 0 8px 24px rgb(31 36 32 / 0.18); }
+.pcard-n { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--green); color: var(--bg); display: grid; place-items: center; font-size: 0.8rem; font-weight: 600; }
+.pcard-body { display: flex; flex-direction: column; min-width: 0; font-size: 0.9rem; }
+.pcard-body span { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcard-tags { margin-left: auto; display: flex; gap: 0.25rem; }
+.pcard-tags .tag { font-size: 0.7rem; padding: 0.1rem 0.4rem; }
+@media (max-width: 900px) { .planner { grid-template-columns: repeat(7, 75vw); scroll-snap-type: x mandatory; } .planner-col { scroll-snap-align: start; } }

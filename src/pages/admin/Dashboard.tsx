@@ -17,6 +17,10 @@ export default function Dashboard() {
           <strong>Customers</strong>
           <span className="muted">{items ? `${active} active` : '…'}</span>
         </Link>
+        <Link to="/schedule" className="card card-link">
+          <strong>Weekly schedule</strong>
+          <span className="muted">Drag customers onto days</span>
+        </Link>
         <Link to="/team" className="card card-link">
           <strong>Team</strong>
           <span className="muted">Manage who can sign in</span>
