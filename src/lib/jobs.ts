@@ -48,8 +48,13 @@ export async function buildRouteFromSchedule(date: string, crew: string, custome
   const have = new Set(existing.docs.map((d) => d.id))
   let order = Math.max(0, ...existing.docs.map((d) => (d.data() as Job).order ?? 0))
 
+  // Customers whose recurring visits you've put on billing hold are left off.
+  const held = new Set(
+    (await getDocs(query(collection(db, 'billingProfiles'), where('onHold', '==', true))).catch(() => null))?.docs.map((d) => d.id) ?? [],
+  )
+
   const due = customers
-    .filter((c) => (c.crew ?? 'crew1') === crew && isDue(c, date, last.get(c.id)))
+    .filter((c) => (c.crew ?? 'crew1') === crew && isDue(c, date, last.get(c.id)) && !held.has(c.id))
     .sort((a, b) => (a.routeOrder ?? 999) - (b.routeOrder ?? 999))
 
   const batch = writeBatch(db)
@@ -67,7 +72,8 @@ export async function buildRouteFromSchedule(date: string, crew: string, custome
     added++
   }
   await batch.commit()
-  return { added, due: due.length }
+  const heldDue = customers.filter((c) => (c.crew ?? 'crew1') === crew && held.has(c.id) && isDue(c, date, last.get(c.id))).length
+  return { added, due: due.length, held: heldDue }
 }
 
 /** Adds a one-time cut or side job to a day. A second job for the same customer gets a _side{n} id. */

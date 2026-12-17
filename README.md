@@ -33,3 +33,25 @@ npm run test:rules           # security rules tests (needs Java 25)
 ## Deploy
 
 Pushing to `main` runs lint, build and the rules tests, then deploys hosting and rules to the `clearview-routes` Firebase project once the `FIREBASE_SERVICE_ACCOUNT` repository secret (service account JSON key) exists. The public Firebase web config lives in `.env.production`.
+
+## Invoicing and payments (in progress)
+
+Invoicing is being built in stages; see the plan in the project thread. What exists so far:
+
+- `shared/`: money, tax and date helpers used by both the app and the server. All amounts are whole cents (CAD). HST is 13% of the taxable subtotal after discounts, rounded half a cent away from zero, and is only added when an HST number is saved in billing settings.
+- `functions/`: Cloud Functions project for everything that touches money. Nothing is deployed from it until the repository variable `DEPLOY_FUNCTIONS` is set to `true`, which needs the Blaze plan.
+- Security rules: billing collections are admin-read-only; only server functions write them. Crews and unlisted accounts can't read any of it. `invoiceLinks`, `counters`, `stripeEvents` and `emailEvents` are closed to every browser.
+
+### Backups
+
+Run **Actions > Back up database** before every billing release:
+
+- `export-now` copies the whole database to `gs://clearview-routes-backups/exports/<time>`.
+- `enable-schedules` turns on Firestore's daily backups (kept 7 days) and weekly backups (kept 14 weeks).
+- `show-status` lists schedules and recent backups, and prints the database's region.
+
+The service account in `FIREBASE_SERVICE_ACCOUNT` needs the **Cloud Datastore Owner** and **Storage Admin** roles for this (Google Cloud console > IAM). Backups need the Blaze plan.
+
+### Rolling back
+
+Billing data lives only in new collections, so routes, jobs and customers are untouched by a rollback. Roll hosting back from Firebase console > Hosting > release history, and redeploy functions from the previous commit. A backup restores into a new database first so it can be checked before anything is switched over.

@@ -1,0 +1,51 @@
+name: Back up database
+
+# Run from the Actions tab. "export-now" copies the whole database to Cloud Storage
+# (do this before every billing release). "enable-schedules" turns on Firestore's own
+# daily (kept 7 days) and weekly (kept 14 weeks) backups. Both need the Blaze plan.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        required: true
+        type: choice
+        options: [export-now, enable-schedules, show-status]
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT: clearview-routes
+      BUCKET: gs://clearview-routes-backups
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Find the database location
+        run: |
+          LOCATION=$(gcloud firestore databases describe --database='(default)' --project "$PROJECT" --format='value(locationId)')
+          echo "Firestore location: $LOCATION"
+          echo "LOCATION=$LOCATION" >> "$GITHUB_ENV"
+      - name: Export the whole database now
+        if: inputs.action == 'export-now'
+        run: |
+          gcloud storage buckets describe "$BUCKET" --project "$PROJECT" >/dev/null 2>&1 \
+            || gcloud storage buckets create "$BUCKET" --project "$PROJECT" --location "$LOCATION" --uniform-bucket-level-access
+          STAMP=$(date -u +%Y-%m-%dT%H%M%SZ)
+          gcloud firestore export "$BUCKET/exports/$STAMP" --project "$PROJECT" --database='(default)'
+          echo "Exported to $BUCKET/exports/$STAMP"
+      - name: Turn on daily and weekly backups
+        if: inputs.action == 'enable-schedules'
+        run: |
+          EXISTING=$(gcloud firestore backups schedules list --database='(default)' --project "$PROJECT" --format='value(recurrence)')
+          echo "$EXISTING" | grep -qi daily \
+            || gcloud firestore backups schedules create --database='(default)' --project "$PROJECT" --recurrence=daily --retention=7d
+          echo "$EXISTING" | grep -qi weekly \
+            || gcloud firestore backups schedules create --database='(default)' --project "$PROJECT" --recurrence=weekly --day-of-week=SUN --retention=14w
+      - name: Show backups
+        run: |
+          gcloud firestore backups schedules list --database='(default)' --project "$PROJECT" || true
+          gcloud firestore backups list --project "$PROJECT" --format='table(name.basename(), snapshotTime, state)' || true
+          gcloud storage ls "$BUCKET/exports/" 2>/dev/null | tail -5 || true
