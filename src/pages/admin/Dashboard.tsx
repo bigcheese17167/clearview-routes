@@ -47,9 +47,6 @@ export default function Dashboard() {
         </div>
       )}
 
-      <h3 className="section-label">Notes</h3>
-      <DayNotes />
-
       <h3 className="section-label">Manage</h3>
       <div className="card-grid">
         <Link to="/routes" className="card card-link"><strong>Routes</strong><span className="muted">Build days, reorder, rain delays</span></Link>
@@ -57,6 +54,9 @@ export default function Dashboard() {
         <Link to="/customers" className="card card-link"><strong>Customers</strong><span className="muted">{items ? `${items.filter((c) => c.active).length} active` : '…'}</span></Link>
         <Link to="/team" className="card card-link"><strong>Team</strong><span className="muted">Manage who can sign in</span></Link>
       </div>
+
+      <h3 className="section-label">Notes</h3>
+      <DayNotes />
 
       <h3 className="section-label">Export service history</h3>
       <Export />
