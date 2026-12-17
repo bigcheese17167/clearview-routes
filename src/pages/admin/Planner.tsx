@@ -9,6 +9,9 @@ import { Page } from '../../components'
 import { saveWeekLayout, useCustomers, type WithId } from '../../lib/data'
 import { shortAddress, WEEKDAYS } from '../../lib/format'
 import type { Customer } from '../../lib/types'
+import { useLastCompleted } from '../../lib/jobs'
+import { dateThisWeek, isDue } from '../../lib/schedule'
+import { todayLocal } from '../../lib/dates'
 
 type Columns = Record<string, string[]>
 const COLS = ['unassigned', ...WEEKDAYS.map((w) => w.value)]
@@ -25,6 +28,7 @@ function layoutFrom(customers: WithId<Customer>[], crew: string): Columns {
 
 export default function Planner() {
   const { items, error } = useCustomers()
+  const last = useLastCompleted()
   const [crew, setCrew] = useState('crew1')
   // Unsaved rearrangement; null means "show the saved layout live".
   const [draft, setDraft] = useState<Columns | null>(null)
@@ -90,7 +94,7 @@ export default function Planner() {
       <div className="page-head">
         <div>
           <h1>Weekly schedule</h1>
-          <p className="muted">Drag customers onto a day and into stop order. Changes apply from the next routes you build.</p>
+          <p className="muted">Drag customers onto a day and into stop order. Bi-weekly customers come up every other week, counted from their last completed cut, so a skipped visit comes back the next week.</p>
         </div>
         <div className="toolbar">
           <select className="input" value={crew} disabled={dirty} onChange={(e) => setCrew(e.target.value)}>
@@ -107,7 +111,7 @@ export default function Planner() {
           onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
           <div className="planner">
             {COLS.map((c) => (
-              <Column key={c} id={c} label={colLabel(c)} ids={cols[c]} byId={byId} />
+              <Column key={c} id={c} label={colLabel(c)} ids={cols[c]} byId={byId} last={last} />
             ))}
           </div>
           <DragOverlay>{active ? <Card c={active} overlay /> : null}</DragOverlay>
@@ -117,7 +121,7 @@ export default function Planner() {
   )
 }
 
-function Column({ id, label, ids, byId }: { id: string; label: string; ids: string[]; byId: Map<string, WithId<Customer>> }) {
+function Column({ id, label, ids, byId, last }: { id: string; label: string; ids: string[]; byId: Map<string, WithId<Customer>>; last: Map<string, string> | null }) {
   const { setNodeRef, isOver } = useDroppable({ id })
   return (
     <section className={`planner-col ${id === 'unassigned' ? 'planner-pool' : ''} ${isOver ? 'is-over' : ''}`}>
@@ -129,7 +133,7 @@ function Column({ id, label, ids, byId }: { id: string; label: string; ids: stri
         <div ref={setNodeRef} className="planner-drop">
           {ids.map((cid, i) => {
             const c = byId.get(cid)
-            return c ? <SortableCard key={cid} c={c} n={id === 'unassigned' ? undefined : i + 1} /> : null
+            return c ? <SortableCard key={cid} c={c} n={id === 'unassigned' ? undefined : i + 1} dueThisWeek={biweeklyDue(c, id, last)} /> : null
           })}
           {ids.length === 0 && <p className="planner-empty">Drop customers here</p>}
         </div>
@@ -138,16 +142,22 @@ function Column({ id, label, ids, byId }: { id: string; label: string; ids: stri
   )
 }
 
-function SortableCard({ c, n }: { c: WithId<Customer>; n?: number }) {
+/** For bi-weekly customers on a day: true if due this week, false if it's their off week. */
+function biweeklyDue(c: WithId<Customer>, day: string, last: Map<string, string> | null): boolean | undefined {
+  if (c.schedule !== 'biweekly' || day === 'unassigned' || !last) return undefined
+  return isDue({ ...c, day: day as Customer['day'] }, dateThisWeek(day as NonNullable<Customer['day']>, todayLocal()), last.get(c.id))
+}
+
+function SortableCard({ c, n, dueThisWeek }: { c: WithId<Customer>; n?: number; dueThisWeek?: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: c.id })
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.35 : 1 }} {...attributes} {...listeners}>
-      <Card c={c} n={n} />
+      <Card c={c} n={n} dueThisWeek={dueThisWeek} />
     </div>
   )
 }
 
-function Card({ c, n, overlay }: { c: WithId<Customer>; n?: number; overlay?: boolean }) {
+function Card({ c, n, overlay, dueThisWeek }: { c: WithId<Customer>; n?: number; overlay?: boolean; dueThisWeek?: boolean }) {
   return (
     <div className={`pcard ${overlay ? 'pcard-overlay' : ''}`}>
       {n && <span className="pcard-n">{n}</span>}
@@ -156,7 +166,11 @@ function Card({ c, n, overlay }: { c: WithId<Customer>; n?: number; overlay?: bo
         <span className="muted">{c.name}</span>
       </div>
       <div className="pcard-tags">
-        {c.schedule === 'biweekly' && <span className="tag">Bi-wk</span>}
+        {c.schedule === 'biweekly' && (
+          <span className={`tag ${dueThisWeek === false ? 'tag-muted' : ''}`} title="Bi-weekly">
+            {dueThisWeek === undefined ? 'Bi-wk' : dueThisWeek ? 'Bi-wk · this week' : 'Bi-wk · off week'}
+          </span>
+        )}
         {c.type === 'commercial' && <span className="tag tag-alt">Com</span>}
       </div>
     </div>

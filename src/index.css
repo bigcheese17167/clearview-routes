@@ -119,7 +119,7 @@ h2 { font-weight: 600; letter-spacing: -0.02em; margin: 0; font-size: 1.25rem; }
 .pcard-body { display: flex; flex-direction: column; min-width: 0; font-size: 0.9rem; }
 .pcard-body span { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pcard-tags { margin-left: auto; display: flex; gap: 0.25rem; }
-.pcard-tags .tag { font-size: 0.7rem; padding: 0.1rem 0.4rem; }
+.pcard-tags .tag { font-size: 0.7rem; padding: 0.1rem 0.4rem; white-space: nowrap; }
 @media (max-width: 900px) { .planner { grid-template-columns: repeat(7, 75vw); scroll-snap-type: x mandatory; } .planner-col { scroll-snap-align: start; } }
 
 .small { font-size: 0.85rem; }

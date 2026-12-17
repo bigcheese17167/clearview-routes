@@ -50,3 +50,12 @@ describe('isDue', () => {
     expect(isDue(b, '2027-06-07', '2027-05-24')).toBe(true)
   })
 })
+
+describe('dateThisWeek', () => {
+  it('finds this week\'s date for a weekday', async () => {
+    const { dateThisWeek } = await import('../../src/lib/schedule')
+    expect(dateThisWeek('mon', '2027-05-05')).toBe('2027-05-03')
+    expect(dateThisWeek('sat', '2027-05-05')).toBe('2027-05-08')
+    expect(dateThisWeek('mon', '2027-05-09')).toBe('2027-05-10') // Sunday looks ahead
+  })
+})

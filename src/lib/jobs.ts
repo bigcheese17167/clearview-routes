@@ -4,7 +4,7 @@ import {
   setDoc, where, writeBatch,
 } from 'firebase/firestore'
 import { db } from './firebase'
-import { addDays, nextWorkingDay } from './dates'
+import { addDays, nextWorkingDay, todayLocal } from './dates'
 import { isDue } from './schedule'
 import { jobId, routeId, type AppUser, type Customer, type Job, type JobKind, type JobNote } from './types'
 import type { WithId } from './data'
@@ -272,4 +272,22 @@ export async function notesBetween(from: string, to: string) {
 export function useAllNotesOn(date: string) {
   const notes = useNotesQuery(`all_${date}`, () => query(collection(db, 'jobNotes'), where('date', '==', date)))
   return notes ? [...notes].sort((a, b) => (b.createdAt?.toMillis() ?? Infinity) - (a.createdAt?.toMillis() ?? Infinity)) : null
+}
+
+/** Last completed cut per customer over the past 6 weeks, for bi-weekly timing in the planner. */
+export function useLastCompleted() {
+  const [last, setLast] = useState<Map<string, string> | null>(null)
+  useEffect(
+    () =>
+      onSnapshot(query(collection(db, 'jobs'), where('date', '>=', addDays(todayLocal(), -42))), (snap) => {
+        const m = new Map<string, string>()
+        snap.docs.forEach((d) => {
+          const j = d.data() as Job
+          if (j.status === 'completed' && (m.get(j.customerId) ?? '') < j.date) m.set(j.customerId, j.date)
+        })
+        setLast(m)
+      }),
+    [],
+  )
+  return last
 }
