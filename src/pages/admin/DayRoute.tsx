@@ -139,7 +139,7 @@ function JobRow({ j, n, notes }: { j: WithId<Job>; n: number; notes?: WithId<Job
   )
 }
 
-function AddJob({ date, crew, customers, nextOrder, onClose }: {
+export function AddJob({ date, crew, customers, nextOrder, onClose }: {
   date: string; crew: string; customers: WithId<Customer>[]; nextOrder: number; onClose: () => void
 }) {
   const [mode, setMode] = useState<'existing' | 'new'>('existing')

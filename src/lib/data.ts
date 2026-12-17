@@ -8,22 +8,24 @@ import type { AppUser, Customer } from './types'
 export type WithId<T> = T & { id: string }
 
 /** Live list of a collection, re-rendering on every change. */
-function useCollection<T>(path: string, sortField: string) {
+function useCollection<T>(path: string, sortField: string, enabled = true) {
   const [items, setItems] = useState<WithId<T>[] | null>(null)
   const [error, setError] = useState('')
   useEffect(
-    () =>
-      onSnapshot(
+    () => {
+      if (!enabled) return
+      return onSnapshot(
         query(collection(db, path), orderBy(sortField)),
         (snap) => setItems(snap.docs.map((d) => ({ id: d.id, ...(d.data() as T) }))),
         (e) => setError(e.message),
-      ),
-    [path, sortField],
+      )
+    },
+    [path, sortField, enabled],
   )
   return { items, error }
 }
 
-export const useCustomers = () => useCollection<Customer>('customers', 'name')
+export const useCustomers = (enabled = true) => useCollection<Customer>('customers', 'name', enabled)
 export const useUsers = () => useCollection<AppUser>('users', 'name')
 
 /** Firestore rejects undefined values, so drop empty optional fields. */

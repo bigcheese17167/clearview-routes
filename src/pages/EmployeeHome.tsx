@@ -6,6 +6,8 @@ import { useAuth } from '../lib/auth'
 import { prettyDate, todayLocal } from '../lib/dates'
 import { durationMin, finishJob, startJob, timeOf, useDayJobs, useDayNotes } from '../lib/jobs'
 import { AddNote, NotesList } from '../notes'
+import { AddJob } from './admin/DayRoute'
+import { useCustomers } from '../lib/data'
 import type { WithId } from '../lib/data'
 import type { Job, JobNote } from '../lib/types'
 import { StatusTag } from '../status'
@@ -24,6 +26,8 @@ export default function EmployeeHome() {
   const { jobs, error } = useDayJobs(date, crew)
   const notes = useDayNotes(date, crew)
   const [noting, setNoting] = useState<WithId<Job> | null>(null)
+  const [adding, setAdding] = useState(false)
+  const { items: customers } = useCustomers(isAdmin)
   const author = { email: profile?.email ?? '', name: profile?.name ?? '' }
 
   const open = (jobs ?? []).filter((j) => j.status === 'scheduled' || j.status === 'in_progress')
@@ -88,6 +92,13 @@ export default function EmployeeHome() {
             )}
           </>
         )}
+      {isAdmin && jobs && (
+        <button className="btn btn-outline btn-block add-stop" onClick={() => setAdding(true)}>+ Add a lawn to today</button>
+      )}
+      {adding && customers && (
+        <AddJob date={date} crew={crew} customers={customers}
+          nextOrder={jobs?.length ? Math.max(...jobs.map((j) => j.order % 1000)) + 1 : 1} onClose={() => setAdding(false)} />
+      )}
       {noting && <AddNote job={noting} author={author} onClose={() => setNoting(null)} />}
     </Page>
   )
