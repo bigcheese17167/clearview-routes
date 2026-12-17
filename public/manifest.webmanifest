@@ -1,0 +1,9 @@
+{
+  "name": "ClearView Routes",
+  "short_name": "CV Routes",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f4ec",
+  "theme_color": "#1a5c1a",
+  "icons": [{ "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

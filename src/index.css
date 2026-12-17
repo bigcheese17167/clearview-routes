@@ -1,0 +1,54 @@
+/* ClearView Lawns brand, taken from clearviewlawns website */
+:root {
+  --green: #1a5c1a;
+  --green-mid: #558948;
+  --green-light: #7cc44a;
+  --bg: #f7f4ec;
+  --surface: #ffffff;
+  --surface-2: #ebe8e0;
+  --ink: #1f2420;
+  --muted: #636660;
+  --danger: #a3261b;
+  --warn: #7a5600;
+  --radius: 14px;
+  font-family: 'Hanken Grotesk', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; }
+h1 { font-weight: 600; letter-spacing: -0.03em; margin: 0 0 0.25rem; }
+.muted { color: var(--muted); }
+.error { color: var(--danger); }
+
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; gap: 0.75rem;
+  padding: 0.6rem 1rem; padding-top: max(0.6rem, env(safe-area-inset-top));
+  background: var(--surface); border-bottom: 1px solid var(--surface-2);
+}
+.topbar-logo { height: 32px; }
+.topbar-title { font-weight: 600; color: var(--green); }
+.link-btn { margin-left: auto; background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; padding: 0.5rem; }
+
+.page { max-width: 960px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+
+.btn {
+  font: inherit; font-weight: 600; border-radius: var(--radius); border: 0; cursor: pointer;
+  padding: 0.8rem 1.2rem; min-height: 48px;
+}
+.btn-primary { background: var(--green); color: var(--bg); }
+.btn-primary:active { background: var(--green-mid); }
+.btn-lg { width: 100%; max-width: 360px; min-height: 56px; font-size: 1.1rem; }
+
+.signin {
+  min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.75rem; padding: 2rem 1.25rem; text-align: center;
+}
+.signin-logo { width: min(320px, 80vw); margin-bottom: 1rem; }
+
+.card-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 1rem; }
+.card { background: var(--surface); border: 1px solid var(--surface-2); border-radius: var(--radius); padding: 1rem; }
+
+.loading { min-height: 100dvh; display: grid; place-items: center; color: var(--muted); }

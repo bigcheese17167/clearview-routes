@@ -1,0 +1,80 @@
+rules_version = '2';
+
+// ClearView Routes security rules.
+// Every request must come from a signed-in Google account listed (and active) in /users.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function email() { return request.auth.token.email.lower(); }
+    function me() { return get(/databases/$(database)/documents/users/$(email())).data; }
+    function approved() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/users/$(email()))
+        && me().active == true;
+    }
+    function isAdmin() { return approved() && me().role == 'admin'; }
+    function isEmployee() { return approved() && me().role == 'employee'; }
+    function myCrew(data) { return data.crew == me().crew; }
+
+    // Approved users list. Users can read their own entry; only the admin manages it.
+    match /users/{userEmail} {
+      allow read: if request.auth != null && userEmail == email();
+      allow read, write: if isAdmin();
+    }
+
+    // Customers are admin-only. Jobs carry a copy of the name and address for crews.
+    match /customers/{customerId} {
+      allow read, write: if isAdmin();
+    }
+
+    // One route per crew per day: id = {date}_{crew}.
+    match /routes/{routeId} {
+      allow read, write: if isAdmin();
+      allow read: if isEmployee() && myCrew(resource.data);
+      // Lets a crew carry a postponed job to a day that has no route yet.
+      allow create: if isEmployee()
+        && myCrew(request.resource.data)
+        && routeId == request.resource.data.date + '_' + request.resource.data.crew
+        && request.resource.data.status == 'planned';
+    }
+
+    // Jobs: id = {date}_{customerId}[_side{n}], so a customer can't be booked twice on one day.
+    match /jobs/{jobId} {
+      allow read, write: if isAdmin();
+      allow read: if isEmployee() && myCrew(resource.data);
+
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      function was(s) { return resource.data.status == s; }
+      function now(s) { return request.resource.data.status == s; }
+      function finishing() {
+        return (now('completed') || now('skipped') || now('postponed'))
+          && request.resource.data.finishedAt == request.time
+          && request.resource.data.completedBy == email();
+      }
+
+      allow update: if isEmployee()
+        && myCrew(resource.data)
+        && changed().hasOnly(['status', 'startedAt', 'finishedAt', 'notes', 'completedBy'])
+        && (
+          // Start: times come from Google's clock, not the phone's.
+          (was('scheduled') && now('in_progress') && request.resource.data.startedAt == request.time)
+          // Finish a started job.
+          || (was('in_progress') && finishing())
+          // Skip or postpone without starting.
+          || (was('scheduled') && (now('skipped') || now('postponed')) && finishing())
+          // Add or edit a note on an open job.
+          || ((was('scheduled') || was('in_progress')) && changed().hasOnly(['notes']))
+        );
+      // Finished jobs (completed, skipped, postponed) are locked for employees.
+
+      // Carry-over of a postponed job to the next working day.
+      allow create: if isEmployee()
+        && myCrew(request.resource.data)
+        && request.resource.data.status == 'scheduled'
+        && request.resource.data.movedFrom is string
+        && !('startedAt' in request.resource.data)
+        && !('finishedAt' in request.resource.data);
+    }
+  }
+}

@@ -1,0 +1,109 @@
+import { readFileSync } from 'node:fs'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from '@firebase/rules-unit-testing'
+import { doc, getDoc, serverTimestamp, setDoc, updateDoc, Timestamp } from 'firebase/firestore'
+
+let env: RulesTestEnvironment
+const ADMIN = 'owner@example.com'
+const EMP = 'crew1guy@example.com'
+const OTHER = 'crew2guy@example.com'
+const STRANGER = 'stranger@example.com'
+
+const as = (email: string) => env.authenticatedContext(email, { email, email_verified: true }).firestore()
+const job = (over: Record<string, unknown> = {}) => ({
+  date: '2027-05-03', crew: 'crew1', customerId: 'c1', customerName: 'Smith', address: '1 Main St',
+  kind: 'regular', order: 1, status: 'scheduled', ...over,
+})
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-clearview',
+    firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 },
+  })
+})
+afterAll(() => env.cleanup())
+beforeEach(async () => {
+  await env.clearFirestore()
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore()
+    await setDoc(doc(db, 'users', ADMIN), { email: ADMIN, name: 'Liam', role: 'admin', crew: 'crew1', active: true })
+    await setDoc(doc(db, 'users', EMP), { email: EMP, name: 'Emp', role: 'employee', crew: 'crew1', active: true })
+    await setDoc(doc(db, 'users', OTHER), { email: OTHER, name: 'Other', role: 'employee', crew: 'crew2', active: true })
+    await setDoc(doc(db, 'customers', 'c1'), { name: 'Smith', address: '1 Main St', active: true })
+    await setDoc(doc(db, 'jobs', '2027-05-03_c1'), job())
+    await setDoc(doc(db, 'jobs', '2027-05-03_c2'), job({ customerId: 'c2', status: 'completed', finishedAt: Timestamp.now() }))
+  })
+})
+
+describe('access', () => {
+  it('blocks accounts not on the approved list', async () => {
+    await assertFails(getDoc(doc(as(STRANGER), 'jobs', '2027-05-03_c1')))
+    await assertFails(getDoc(doc(as(STRANGER), 'customers', 'c1')))
+  })
+  it('blocks deactivated users', async () => {
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'users', EMP), { active: false }))
+    await assertFails(getDoc(doc(as(EMP), 'jobs', '2027-05-03_c1')))
+  })
+  it('lets a user read only their own approved-list entry', async () => {
+    await assertSucceeds(getDoc(doc(as(EMP), 'users', EMP)))
+    await assertFails(getDoc(doc(as(EMP), 'users', ADMIN)))
+  })
+  it('keeps customers and the user list admin-only', async () => {
+    await assertFails(getDoc(doc(as(EMP), 'customers', 'c1')))
+    await assertFails(setDoc(doc(as(EMP), 'users', EMP), { role: 'admin', crew: 'crew1', active: true }))
+    await assertSucceeds(setDoc(doc(as(ADMIN), 'customers', 'c3'), { name: 'New', active: true }))
+  })
+  it("hides other crews' jobs", async () => {
+    await assertSucceeds(getDoc(doc(as(EMP), 'jobs', '2027-05-03_c1')))
+    await assertFails(getDoc(doc(as(OTHER), 'jobs', '2027-05-03_c1')))
+  })
+})
+
+describe('employee job updates', () => {
+  const ref = () => doc(as(EMP), 'jobs', '2027-05-03_c1')
+
+  it('starts and completes a job with server times', async () => {
+    await assertSucceeds(updateDoc(ref(), { status: 'in_progress', startedAt: serverTimestamp() }))
+    await assertSucceeds(
+      updateDoc(ref(), { status: 'completed', finishedAt: serverTimestamp(), completedBy: EMP, notes: 'Gate locked' }),
+    )
+  })
+  it('rejects times set from the phone clock', async () => {
+    await assertFails(updateDoc(ref(), { status: 'in_progress', startedAt: Timestamp.fromDate(new Date(2020, 1, 1)) }))
+  })
+  it('can skip or postpone without starting', async () => {
+    await assertSucceeds(updateDoc(ref(), { status: 'postponed', finishedAt: serverTimestamp(), completedBy: EMP }))
+  })
+  it('cannot change a finished job', async () => {
+    await assertFails(updateDoc(doc(as(EMP), 'jobs', '2027-05-03_c2'), { notes: 'edit' }))
+    await assertFails(updateDoc(doc(as(EMP), 'jobs', '2027-05-03_c2'), { status: 'in_progress', startedAt: serverTimestamp() }))
+  })
+  it('cannot complete twice', async () => {
+    await updateDoc(ref(), { status: 'in_progress', startedAt: serverTimestamp() })
+    await updateDoc(ref(), { status: 'completed', finishedAt: serverTimestamp(), completedBy: EMP })
+    await assertFails(updateDoc(ref(), { status: 'completed', finishedAt: serverTimestamp(), completedBy: EMP }))
+  })
+  it('cannot edit other fields like the address or date', async () => {
+    await assertFails(updateDoc(ref(), { date: '2027-05-04' }))
+    await assertFails(updateDoc(ref(), { status: 'in_progress', startedAt: serverTimestamp(), address: 'x' }))
+  })
+  it('cannot sign a job as someone else', async () => {
+    await assertFails(updateDoc(ref(), { status: 'skipped', finishedAt: serverTimestamp(), completedBy: ADMIN }))
+  })
+  it('can carry a postponed job forward but not create arbitrary jobs', async () => {
+    const db = as(EMP)
+    await assertSucceeds(setDoc(doc(db, 'jobs', '2027-05-04_c1'), job({ date: '2027-05-04', movedFrom: '2027-05-03' })))
+    await assertFails(setDoc(doc(db, 'jobs', '2027-05-05_c1'), job({ date: '2027-05-05' })))
+    await assertFails(setDoc(doc(db, 'jobs', '2027-05-06_c1'), job({ date: '2027-05-06', movedFrom: 'x', status: 'completed' })))
+  })
+  it('cannot delete jobs', async () => {
+    await assertFails(
+      (await import('firebase/firestore')).deleteDoc(ref()),
+    )
+  })
+})
