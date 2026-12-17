@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, orderBy, query, runTransaction, serverTimestamp,
-  setDoc, where, writeBatch, type Timestamp,
+  setDoc, where, writeBatch,
 } from 'firebase/firestore'
 import { db } from './firebase'
 import { addDays, nextWorkingDay } from './dates'
@@ -27,14 +27,7 @@ export function useDayJobs(date: string, crew: string) {
   return { jobs: state?.key === key ? state.jobs : null, error }
 }
 
-/** Minutes between start and finish, from Google's server times. */
-export function durationMin(j: Job): number | null {
-  if (!j.startedAt || !j.finishedAt) return null
-  return Math.max(1, Math.round((j.finishedAt.toMillis() - j.startedAt.toMillis()) / 60000))
-}
-
-export const timeOf = (t?: Timestamp) =>
-  t ? t.toDate().toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Toronto' }) : ''
+export { durationMin, timeOf } from './time'
 
 const snapshotOf = (c: WithId<Customer>) => ({ customerId: c.id, customerName: c.name, address: c.address })
 

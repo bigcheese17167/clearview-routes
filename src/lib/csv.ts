@@ -1,4 +1,4 @@
-import { durationMin, timeOf } from './jobs'
+import { durationMin, timeOf } from './time'
 import type { Job } from './types'
 
 const cell = (v: unknown) => {
