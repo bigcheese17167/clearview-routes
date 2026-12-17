@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-clearview \"vitest run\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-clearview \"vitest run tests/rules.test.ts\"",
+    "test": "vitest run tests/unit"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

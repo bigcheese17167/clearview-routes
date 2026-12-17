@@ -25,10 +25,10 @@ export default function Dashboard() {
           <strong>Team</strong>
           <span className="muted">Manage who can sign in</span>
         </Link>
-        <div className="card">
-          <strong>Routes</strong>
-          <span className="muted">Coming in phase 3</span>
-        </div>
+        <Link to="/routes" className="card card-link">
+          <strong>Today's route</strong>
+          <span className="muted">Build, reorder and watch progress</span>
+        </Link>
       </div>
     </Page>
   )

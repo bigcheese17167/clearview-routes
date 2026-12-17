@@ -1,14 +1,127 @@
+import { useState } from 'react'
 import { Page } from '../components'
 import { useAuth } from '../lib/auth'
-import { todayLocal } from '../lib/dates'
+import { prettyDate, todayLocal } from '../lib/dates'
+import { durationMin, finishJob, startJob, timeOf, useDayJobs } from '../lib/jobs'
+import type { WithId } from '../lib/data'
+import type { Job } from '../lib/types'
+import { StatusTag } from '../status'
+
+const mapsUrl = (address: string) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}&travelmode=driving`
 
 export default function EmployeeHome() {
   const a = useAuth()
-  const name = a.status === 'ready' ? a.profile.name : ''
+  const profile = a.status === 'ready' ? a.profile : null
+  const date = todayLocal()
+  const { jobs, error } = useDayJobs(date, profile?.crew ?? 'crew1')
+
+  const open = (jobs ?? []).filter((j) => j.status === 'scheduled' || j.status === 'in_progress')
+  // A job already started comes first; otherwise the next scheduled stop.
+  const current = open.find((j) => j.status === 'in_progress') ?? open[0]
+  const finished = (jobs ?? []).filter((j) => !open.includes(j))
+  const doneCount = finished.filter((j) => j.status === 'completed').length
+
   return (
     <Page>
-      <h1>Hi {name}</h1>
-      <p className="muted">Today's route ({todayLocal()}) will appear here in phase 4.</p>
+      <p className="muted crew-date">{prettyDate(date)}</p>
+      {error && <p className="error">{error}</p>}
+      {!jobs ? <p className="muted">Loading your route…</p>
+        : jobs.length === 0 ? <div className="card big-empty"><h2>No route today</h2><p className="muted">Nothing is scheduled for your crew today.</p></div>
+        : (
+          <>
+            <div className="progress" aria-label={`${finished.length} of ${jobs.length} stops done`}>
+              <div className="progress-bar" style={{ width: `${(finished.length / jobs.length) * 100}%` }} />
+              <span>{finished.length} of {jobs.length} stops done · {doneCount} cut</span>
+            </div>
+            {current ? <CurrentStop key={current.id} j={current} n={jobs.indexOf(current) + 1} email={profile?.email ?? ''} />
+              : <div className="card big-empty"><h2>Route complete</h2><p className="muted">Nice work. Every stop is done.</p></div>}
+            {open.length > 1 && (
+              <>
+                <h3 className="section-label">Up next</h3>
+                <div className="list">
+                  {open.filter((j) => j !== current).map((j) => (
+                    <div key={j.id} className="list-row static">
+                      <span className="pcard-n">{jobs.indexOf(j) + 1}</span>
+                      <div className="list-main"><strong>{j.customerName}{j.description ? ` · ${j.description}` : ''}</strong><span className="muted">{j.address}</span></div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+            {finished.length > 0 && (
+              <>
+                <h3 className="section-label">Done today</h3>
+                <div className="list">
+                  {finished.map((j) => (
+                    <div key={j.id} className="list-row static">
+                      <div className="list-main">
+                        <strong>{j.customerName}</strong>
+                        <span className="muted small">{timeOf(j.startedAt) || timeOf(j.finishedAt)}{durationMin(j) ? ` · ${durationMin(j)} min` : ''}</span>
+                      </div>
+                      <StatusTag status={j.status} />
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )}
     </Page>
+  )
+}
+
+function CurrentStop({ j, n, email }: { j: WithId<Job>; n: number; email: string }) {
+  const [finishing, setFinishing] = useState(false)
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const started = j.status === 'in_progress'
+
+  async function run(fn: () => Promise<void>) {
+    setBusy(true); setError('')
+    try { await fn() } catch (e) { setError((e as Error).message) }
+    setBusy(false)
+  }
+  const finish = (status: 'completed' | 'skipped' | 'postponed') => run(() => finishJob(j.id, status, notes, email))
+
+  return (
+    <section className="stop-card">
+      <div className="stop-head">
+        <span className="pcard-n">{n}</span>
+        {j.kind !== 'regular' && <span className="tag tag-alt">{j.kind === 'side-job' ? 'Side job' : 'One-time'}</span>}
+        {started && <span className="tag st-in_progress">Started {timeOf(j.startedAt)}</span>}
+      </div>
+      <h1 className="stop-name">{j.customerName}</h1>
+      <p className="stop-address">{j.address}</p>
+      {j.description && <p className="stop-desc">{j.description}</p>}
+      {j.notes && <p className="stop-notes">{j.notes}</p>}
+
+      <a className="btn btn-outline btn-block" href={mapsUrl(j.address)} target="_blank" rel="noreferrer">Navigate</a>
+
+      {!finishing ? (
+        started ? (
+          <button className="btn btn-primary btn-block btn-xl" disabled={busy} onClick={() => setFinishing(true)}>Finish job</button>
+        ) : (
+          <>
+            <button className="btn btn-primary btn-block btn-xl" disabled={busy} onClick={() => run(() => startJob(j.id))}>
+              {busy ? 'Starting…' : 'Start job'}
+            </button>
+            <button className="link-btn center" disabled={busy} onClick={() => setFinishing(true)}>Can't do this one? Skip or postpone</button>
+          </>
+        )
+      ) : (
+        <div className="finish">
+          <textarea className="input" rows={2} placeholder="Notes (optional): gate locked, dog out, etc." value={notes} onChange={(e) => setNotes(e.target.value)} />
+          {started && <button className="btn btn-primary btn-block btn-xl" disabled={busy} onClick={() => finish('completed')}>{busy ? 'Saving…' : 'Completed'}</button>}
+          <div className="finish-row">
+            <button className="btn btn-outline" disabled={busy} onClick={() => finish('postponed')}>Postpone to next day</button>
+            <button className="btn btn-outline danger" disabled={busy} onClick={() => finish('skipped')}>Skip</button>
+          </div>
+          <button className="link-btn center" disabled={busy} onClick={() => setFinishing(false)}>Back</button>
+        </div>
+      )}
+      {error && <p className="error">{error}</p>}
+    </section>
   )
 }

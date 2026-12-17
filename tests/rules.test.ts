@@ -6,7 +6,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc, Timestamp } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, Timestamp } from 'firebase/firestore'
 
 let env: RulesTestEnvironment
 const ADMIN = 'owner@example.com'
@@ -105,5 +105,23 @@ describe('employee job updates', () => {
     await assertFails(
       (await import('firebase/firestore')).deleteDoc(ref()),
     )
+  })
+  it('can list their crew\'s day but not query everything', async () => {
+    const db = as(EMP)
+    await assertSucceeds(getDocs(query(collection(db, 'jobs'), where('crew', '==', 'crew1'), where('date', '==', '2027-05-03'))))
+    await assertFails(getDocs(query(collection(db, 'jobs'), where('date', '==', '2027-05-03'))))
+  })
+  it('postpones with carry-over to a new route in one transaction', async () => {
+    const db = as(EMP)
+    await assertSucceeds(runTransaction(db, async (tx) => {
+      await tx.get(doc(db, 'jobs', '2027-05-04_c1'))
+      await tx.get(doc(db, 'routes', '2027-05-04_crew1'))
+      tx.update(doc(db, 'jobs', '2027-05-03_c1'), { status: 'postponed', finishedAt: serverTimestamp(), completedBy: EMP })
+      tx.set(doc(db, 'jobs', '2027-05-04_c1'), job({ date: '2027-05-04', order: 1001, movedFrom: '2027-05-03' }))
+      tx.set(doc(db, 'routes', '2027-05-04_crew1'), { date: '2027-05-04', crew: 'crew1', assignedTo: [EMP], status: 'planned' })
+    }))
+  })
+  it('cannot create a route for another crew', async () => {
+    await assertFails(setDoc(doc(as(EMP), 'routes', '2027-05-04_crew2'), { date: '2027-05-04', crew: 'crew2', status: 'planned' }))
   })
 })

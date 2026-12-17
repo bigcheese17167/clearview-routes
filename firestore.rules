@@ -32,6 +32,8 @@ service cloud.firestore {
     match /routes/{routeId} {
       allow read, write: if isAdmin();
       allow read: if isEmployee() && myCrew(resource.data);
+      // Checking a day that has no route yet (for postponed carry-over).
+      allow get: if isEmployee() && resource == null;
       // Lets a crew carry a postponed job to a day that has no route yet.
       allow create: if isEmployee()
         && myCrew(request.resource.data)
@@ -43,6 +45,8 @@ service cloud.firestore {
     match /jobs/{jobId} {
       allow read, write: if isAdmin();
       allow read: if isEmployee() && myCrew(resource.data);
+      // Checking whether a carried-over job already exists on the next day.
+      allow get: if isEmployee() && resource == null;
 
       function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
       function was(s) { return resource.data.status == s; }

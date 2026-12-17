@@ -33,8 +33,11 @@ function clean<T extends object>(o: T): T {
 
 export async function saveCustomer(id: string | null, c: Customer) {
   const data = clean({ ...c, name: c.name.trim(), address: c.address.trim() })
-  if (id) await setDoc(doc(db, 'customers', id), data)
-  else await addDoc(collection(db, 'customers'), data)
+  if (id) {
+    await setDoc(doc(db, 'customers', id), data)
+    return id
+  }
+  return (await addDoc(collection(db, 'customers'), data)).id
 }
 
 export const setCustomerActive = (id: string, active: boolean) =>

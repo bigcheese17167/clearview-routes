@@ -12,6 +12,7 @@ export function Header() {
       {isAdmin && (
         <nav className="topnav">
           <NavLink to="/" end>Dashboard</NavLink>
+          <NavLink to="/routes">Routes</NavLink>
           <NavLink to="/schedule">Schedule</NavLink>
           <NavLink to="/customers">Customers</NavLink>
           <NavLink to="/team">Team</NavLink>
