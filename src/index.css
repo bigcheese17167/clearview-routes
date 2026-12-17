@@ -167,3 +167,21 @@ h2 { font-weight: 600; letter-spacing: -0.02em; margin: 0; font-size: 1.25rem; }
 .back { display: inline-block; color: var(--green); text-decoration: none; margin-bottom: 0.5rem; }
 .small-progress { height: 8px; margin: 0.4rem 0; }
 .history-link { margin-right: auto; text-decoration: none; display: inline-flex; align-items: center; }
+
+/* Cards stand out from the background: soft shadow, firmer edge, green accent. */
+.card, .list-row, .stop-card, .pcard {
+  border: 1px solid #d9d4c5;
+  box-shadow: 0 1px 2px rgb(31 36 32 / 0.06), 0 4px 14px rgb(31 36 32 / 0.08);
+}
+.card { border-left: 5px solid var(--green); padding: 1.1rem 1.15rem; }
+.card strong { color: var(--green); font-size: 1.05rem; }
+.card-link { transition: transform 0.15s, box-shadow 0.15s; }
+.card-link:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgb(31 36 32 / 0.08), 0 10px 24px rgb(31 36 32 / 0.14); border-color: #d9d4c5; border-left-color: var(--green-light); }
+.list-row { border-left: 4px solid var(--green-mid); }
+.list-row.status-completed { border-left-color: var(--green); }
+.list-row.status-skipped { border-left-color: var(--danger); }
+.list-row.status-postponed { border-left-color: #2d4a7a; }
+.list-row.inactive { border-left-color: #bdb8aa; }
+.stop-card { border-top: 6px solid var(--green); }
+.small-progress { background: #e1ddd1; }
+.small-progress .progress-bar { background: var(--green); }
