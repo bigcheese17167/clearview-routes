@@ -1,0 +1,27 @@
+name: Add approved user
+
+on:
+  workflow_dispatch:
+    inputs:
+      email: { description: 'Google account email', required: true }
+      name: { description: 'Display name', required: true }
+      role: { description: 'admin or employee', required: true, type: choice, options: [employee, admin] }
+      crew: { description: 'Crew', required: true, default: crew1 }
+
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          EMAIL: ${{ inputs.email }}
+          NAME: ${{ inputs.name }}
+          ROLE: ${{ inputs.role }}
+          CREW: ${{ inputs.crew }}
+        run: |
+          echo "$SA" > "$RUNNER_TEMP/sa.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" node scripts/add-user.mjs "$EMAIL" "$NAME" "$ROLE" "$CREW"
