@@ -60,10 +60,10 @@ export default function BillingSettings() {
             <Field label="Phone"><input className="input" type="tel" {...text('phone')} /></Field>
             <Field label="Email"><input className="input" type="email" {...text('email')} /></Field>
           </div>
-          <Field label="HST registration number">
+          <Field label="HST registration number (optional)">
             <input className="input" {...text('hstNumber')} placeholder="123456789 RT0001" />
           </Field>
-          <p className="muted small">HST (13%) is added to invoices only once a number is saved here. Leave it empty until you're registered with CRA.</p>
+          <p className="muted small">Printed on invoices when filled in. Leave it blank if you don't have one. Whether HST (13%) is charged is set on each service.</p>
         </fieldset>
 
         <fieldset>

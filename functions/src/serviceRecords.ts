@@ -42,7 +42,7 @@ export async function syncServiceRecord(jobId: string) {
       ])
       const serviceId = serviceIdFor(job, customer.data())
       const service = serviceId ? (await tx.get(db.doc(`services/${serviceId}`))).data() as Service | undefined : undefined
-      const extras = notes.docs.map((n) => extraFromNote(n.id, n.data() as NoteForBilling, service?.tax ?? 'taxable'))
+      const extras = notes.docs.map((n) => extraFromNote(n.id, n.data() as NoteForBilling, service?.tax ?? 'exempt'))
       tx.create(recRef, newRecord(jobId, job, customer.data(), profile.data() as BillingProfile | undefined, service, extras))
       return 'created'
     }

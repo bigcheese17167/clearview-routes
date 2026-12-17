@@ -51,7 +51,7 @@ export default function Services() {
                 <button key={s.id} className={`list-row ${s.active ? '' : 'inactive'}`} onClick={() => setEditing(s)}>
                   <div className="list-main">
                     <strong>{s.name}</strong>
-                    <span className="muted small">{s.tax === 'taxable' ? 'HST applies' : 'No HST'}{s.active ? '' : ' · not offered'}</span>
+                    <span className="muted small">{s.tax === 'taxable' ? '+ HST 13%' : 'No HST'}{s.active ? '' : ' · not offered'}</span>
                   </div>
                   <div className="list-tags">
                     {s.defaultPrice == null ? <span className="tag tag-warn">Set price</span> : <span className="tag">{formatCAD(s.defaultPrice)}</span>}
@@ -74,7 +74,7 @@ function ServiceForm({ service, taken, onClose }: { service: WithId<Service> | n
   const [name, setName] = useState(service?.name ?? '')
   const [category, setCategory] = useState<Service['category']>(service?.category ?? 'custom')
   const [price, setPrice] = useState(centsToInput(service?.defaultPrice))
-  const [taxable, setTaxable] = useState((service?.tax ?? 'taxable') === 'taxable')
+  const [taxable, setTaxable] = useState(service?.tax === 'taxable')
   const [active, setActive] = useState(service?.active ?? true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -110,7 +110,7 @@ function ServiceForm({ service, taken, onClose }: { service: WithId<Service> | n
           </Field>
           <Field label="Default price ($)"><input className="input" inputMode="decimal" placeholder="Not set" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
         </div>
-        <label className="check"><input type="checkbox" checked={taxable} onChange={(e) => setTaxable(e.target.checked)} /> HST applies (once you're registered)</label>
+        <label className="check"><input type="checkbox" checked={taxable} onChange={(e) => setTaxable(e.target.checked)} /> Charge HST (13%) on top of the price</label>
         <label className="check"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Offered</label>
         <p className="muted small">Changing a price only affects work done after the change. Past visits and invoices keep their price.</p>
         {error && <p className="error">{error}</p>}

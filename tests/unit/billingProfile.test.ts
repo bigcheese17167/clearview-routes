@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { validateProfileInput, ValidationError } from '../../shared/billingProfile'
-import { HST_NUMBER, hstEnabled } from '../../shared/billingSettings'
+import { HST_NUMBER, hstNumberOnInvoice } from '../../shared/billingSettings'
 
 const services = new Set(['weekly-mowing', 'aeration'])
 const base = { emails: ['Pat@Example.com '], arrangement: 'per-visit', prices: {}, termsDays: 15, onHold: false }
@@ -51,10 +51,10 @@ describe('validateProfileInput', () => {
 })
 
 describe('HST settings', () => {
-  it('only charges HST once a number is saved', () => {
-    expect(hstEnabled({})).toBe(false)
-    expect(hstEnabled({ hstNumber: '  ' })).toBe(false)
-    expect(hstEnabled({ hstNumber: '123456789 RT0001' })).toBe(true)
+  it('prints the HST number only when one is saved', () => {
+    expect(hstNumberOnInvoice({})).toBeNull()
+    expect(hstNumberOnInvoice({ hstNumber: '  ' })).toBeNull()
+    expect(hstNumberOnInvoice({ hstNumber: '123456789 RT0001' })).toBe('123456789 RT0001')
   })
   it('recognises the CRA number format', () => {
     expect(HST_NUMBER.test('123456789 RT0001')).toBe(true)

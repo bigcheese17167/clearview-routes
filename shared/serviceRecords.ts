@@ -49,7 +49,7 @@ export function newRecord(jobId: string, job: JobForBilling, customer: { schedul
   const description = job.kind === 'side-job' ? (job.description?.trim() || 'Side job') : (service?.name ?? job.description?.trim() ?? 'Lawn mowing')
   const r: ServiceRecord = {
     customerId: job.customerId, customerName: job.customerName, jobId, date: job.date, address: job.address, kind: job.kind,
-    serviceId, description, price, extras, tax: service?.tax ?? 'taxable', status: 'needs-price',
+    serviceId, description, price, extras, tax: service?.tax ?? 'exempt', status: 'needs-price',
     ...(job.completedBy ? { completedBy: job.completedBy } : {}),
   }
   r.status = statusFor(r)
