@@ -19,6 +19,8 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+      - name: Build server functions
+        run: npm ci --prefix functions && npm run build --prefix functions
       - run: npm run test:rules
 
   deploy:
@@ -48,3 +50,15 @@ jobs:
           echo "$SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           npx firebase deploy --only hosting,firestore --project "$PROJECT" --non-interactive
+      # Server functions need the Firebase Blaze plan. Turn this on by setting the repository
+      # variable DEPLOY_FUNCTIONS to true (Settings > Secrets and variables > Actions > Variables).
+      - name: Deploy server functions
+        if: env.HAS_SECRETS == 'true' && vars.DEPLOY_FUNCTIONS == 'true'
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PROJECT: clearview-routes
+        run: |
+          echo "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npm ci --prefix functions
+          npx firebase deploy --only functions --project "$PROJECT" --non-interactive --force

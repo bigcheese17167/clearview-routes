@@ -99,5 +99,26 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.customerId == request.resource.data.customerId
         && get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.date == request.resource.data.date;
     }
+
+    // ---- Invoicing and payments: admin only, crews never see any of it. ----
+
+    // Service catalogue and billing settings: the admin edits these directly.
+    match /services/{serviceId} {
+      allow read, write: if isAdmin();
+    }
+    match /settings/{settingId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Money records: the admin can read them; only server functions (which bypass these rules) write,
+    // so every change is validated and audit-logged on the server.
+    match /billingProfiles/{customerId} { allow read: if isAdmin(); }
+    match /serviceRecords/{recordId} { allow read: if isAdmin(); }
+    match /invoices/{invoiceId} { allow read: if isAdmin(); }
+    match /payments/{paymentId} { allow read: if isAdmin(); }
+    match /creditNotes/{noteId} { allow read: if isAdmin(); }
+    match /billingRuns/{runId} { allow read: if isAdmin(); }
+    match /auditLog/{entryId} { allow read: if isAdmin(); }
+    // invoiceLinks, counters, stripeEvents and emailEvents have no rules here: no browser can read or write them.
   }
 }

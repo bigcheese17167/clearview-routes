@@ -156,3 +156,47 @@ describe('property notes', () => {
     await assertFails(getDoc(doc(as(OTHER), 'jobNotes', id)))
   })
 })
+
+describe('billing data', () => {
+  const adminOnly = ['billingProfiles', 'serviceRecords', 'invoices', 'payments', 'creditNotes', 'billingRuns', 'auditLog']
+  const serverOnly = ['invoiceLinks', 'counters', 'stripeEvents', 'emailEvents']
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore()
+      for (const c of [...adminOnly, ...serverOnly, 'services', 'settings']) await setDoc(doc(db, c, 'x1'), { customerId: 'c1', crew: 'crew1', amount: 5000 })
+    })
+  })
+
+  it('hides every billing collection from crews, even for their own customers', async () => {
+    for (const c of [...adminOnly, ...serverOnly, 'services', 'settings']) {
+      await assertFails(getDoc(doc(as(EMP), c, 'x1')))
+      await assertFails(getDocs(query(collection(as(EMP), c), where('customerId', '==', 'c1'))))
+      await assertFails(setDoc(doc(as(EMP), c, 'x2'), { customerId: 'c1', amount: 1 }))
+    }
+  })
+  it('hides billing data from accounts not on the approved list', async () => {
+    for (const c of [...adminOnly, ...serverOnly, 'services', 'settings']) await assertFails(getDoc(doc(as(STRANGER), c, 'x1')))
+  })
+  it('lets the admin read money records but never write them from the browser', async () => {
+    for (const c of adminOnly) {
+      await assertSucceeds(getDoc(doc(as(ADMIN), c, 'x1')))
+      await assertFails(setDoc(doc(as(ADMIN), c, 'x2'), { customerId: 'c1', amount: 1 }))
+      await assertFails(updateDoc(doc(as(ADMIN), c, 'x1'), { amount: 1 }))
+    }
+  })
+  it('keeps payment links, counters and webhook logs server-only, even from the admin', async () => {
+    for (const c of serverOnly) {
+      await assertFails(getDoc(doc(as(ADMIN), c, 'x1')))
+      await assertFails(setDoc(doc(as(ADMIN), c, 'x2'), { n: 1 }))
+    }
+  })
+  it('lets the admin manage the service catalogue and billing settings', async () => {
+    await assertSucceeds(setDoc(doc(as(ADMIN), 'services', 'weekly-mowing'), { name: 'Weekly mowing', defaultPrice: 5000, tax: 'taxable', active: true }))
+    await assertSucceeds(setDoc(doc(as(ADMIN), 'settings', 'billing'), { defaultTermsDays: 15 }))
+    await assertSucceeds(getDoc(doc(as(ADMIN), 'settings', 'billing')))
+  })
+  it('cuts off a deactivated admin', async () => {
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'users', ADMIN), { active: false }))
+    await assertFails(getDoc(doc(as(ADMIN), 'invoices', 'x1')))
+  })
+})
