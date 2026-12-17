@@ -19,6 +19,12 @@ export function Header() {
           <NavLink to="/team">Team</NavLink>
         </nav>
       )}
+      {a.status === 'ready' && !isAdmin && (
+        <nav className="topnav">
+          <NavLink to="/" end>Today</NavLink>
+          <NavLink to="/customers">Customers</NavLink>
+        </nav>
+      )}
       {a.status !== 'loading' && a.status !== 'signed-out' && (
         <button className="link-btn" onClick={logOut}>Sign out</button>
       )}

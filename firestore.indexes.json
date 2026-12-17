@@ -17,6 +17,15 @@
         { "fieldPath": "date", "order": "DESCENDING" }
       ]
     }
+    ,{
+      "collectionGroup": "jobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "crew", "order": "ASCENDING" },
+        { "fieldPath": "customerId", "order": "ASCENDING" },
+        { "fieldPath": "date", "order": "DESCENDING" }
+      ]
+    }
   ],
   "fieldOverrides": []
 }

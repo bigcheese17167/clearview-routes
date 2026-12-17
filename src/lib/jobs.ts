@@ -291,3 +291,57 @@ export function useLastCompleted() {
   )
   return last
 }
+
+// ---- Crew customer lookups (employees can only query within their crew) ----
+
+export function useCrewCustomers(crew: string) {
+  const [state, setState] = useState<{ crew: string; items: WithId<Customer>[] } | null>(null)
+  const [error, setError] = useState('')
+  useEffect(
+    () =>
+      onSnapshot(
+        query(collection(db, 'customers'), where('crew', '==', crew)),
+        (snap) => setState({ crew, items: snap.docs.map((d) => ({ id: d.id, ...(d.data() as Customer) })) }),
+        (e) => setError(e.message),
+      ),
+    [crew],
+  )
+  return { items: state?.crew === crew ? state.items : null, error }
+}
+
+export function useCrewCustomer(id: string) {
+  const [state, setState] = useState<{ id: string; c: WithId<Customer> | null } | null>(null)
+  const [error, setError] = useState('')
+  useEffect(
+    () =>
+      onSnapshot(
+        doc(db, 'customers', id),
+        (d) => setState({ id, c: d.exists() ? { id: d.id, ...(d.data() as Customer) } : null }),
+        (e) => setError(e.message),
+      ),
+    [id],
+  )
+  return { customer: state?.id === id ? state.c : undefined, error }
+}
+
+export function useCrewCustomerHistory(customerId: string, crew: string) {
+  const key = `${crew}_${customerId}`
+  const [state, setState] = useState<{ key: string; jobs: WithId<Job>[] } | null>(null)
+  const [error, setError] = useState('')
+  useEffect(
+    () =>
+      onSnapshot(
+        query(collection(db, 'jobs'), where('crew', '==', crew), where('customerId', '==', customerId), orderBy('date', 'desc')),
+        (snap) => setState({ key: `${crew}_${customerId}`, jobs: snap.docs.map((d) => ({ id: d.id, ...(d.data() as Job) })) }),
+        (e) => setError(e.message),
+      ),
+    [crew, customerId],
+  )
+  return { jobs: state?.key === key ? state.jobs : null, error }
+}
+
+export function useCrewCustomerNotes(customerId: string, crew: string) {
+  const notes = useNotesQuery(`crew_${crew}_${customerId}`, () =>
+    query(collection(db, 'jobNotes'), where('crew', '==', crew), where('customerId', '==', customerId)))
+  return groupByJob(notes)
+}

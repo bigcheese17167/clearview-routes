@@ -23,9 +23,10 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // Customers are admin-only. Jobs carry a copy of the name and address for crews.
+    // Customers: the admin manages them; crews can look up (not change) their own crew's customers.
     match /customers/{customerId} {
       allow read, write: if isAdmin();
+      allow read: if isEmployee() && myCrew(resource.data);
     }
 
     // One route per crew per day: id = {date}_{crew}.

@@ -34,7 +34,8 @@ beforeEach(async () => {
     await setDoc(doc(db, 'users', ADMIN), { email: ADMIN, name: 'Liam', role: 'admin', crew: 'crew1', active: true })
     await setDoc(doc(db, 'users', EMP), { email: EMP, name: 'Emp', role: 'employee', crew: 'crew1', active: true })
     await setDoc(doc(db, 'users', OTHER), { email: OTHER, name: 'Other', role: 'employee', crew: 'crew2', active: true })
-    await setDoc(doc(db, 'customers', 'c1'), { name: 'Smith', address: '1 Main St', active: true })
+    await setDoc(doc(db, 'customers', 'c1'), { name: 'Smith', address: '1 Main St', crew: 'crew1', active: true })
+    await setDoc(doc(db, 'customers', 'c9'), { name: 'Other', address: '9 Main St', crew: 'crew2', active: true })
     await setDoc(doc(db, 'jobs', '2027-05-03_c1'), job())
     await setDoc(doc(db, 'jobs', '2027-05-03_c2'), job({ customerId: 'c2', status: 'completed', finishedAt: Timestamp.now() }))
   })
@@ -44,6 +45,7 @@ describe('access', () => {
   it('blocks accounts not on the approved list', async () => {
     await assertFails(getDoc(doc(as(STRANGER), 'jobs', '2027-05-03_c1')))
     await assertFails(getDoc(doc(as(STRANGER), 'customers', 'c1')))
+    await assertFails(getDoc(doc(as(STRANGER), 'customers', 'c9')))
   })
   it('blocks deactivated users', async () => {
     await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'users', EMP), { active: false }))
@@ -53,8 +55,14 @@ describe('access', () => {
     await assertSucceeds(getDoc(doc(as(EMP), 'users', EMP)))
     await assertFails(getDoc(doc(as(EMP), 'users', ADMIN)))
   })
-  it('keeps customers and the user list admin-only', async () => {
-    await assertFails(getDoc(doc(as(EMP), 'customers', 'c1')))
+  it('lets crews read only their own crew\'s customers, and never change them', async () => {
+    await assertSucceeds(getDoc(doc(as(EMP), 'customers', 'c1')))
+    await assertFails(getDoc(doc(as(EMP), 'customers', 'c9')))
+    await assertFails(updateDoc(doc(as(EMP), 'customers', 'c1'), { notes: 'x' }))
+    await assertSucceeds(getDocs(query(collection(as(EMP), 'customers'), where('crew', '==', 'crew1'))))
+    await assertFails(getDocs(collection(as(EMP), 'customers')))
+  })
+  it('keeps the user list admin-only', async () => {
     await assertFails(setDoc(doc(as(EMP), 'users', EMP), { role: 'admin', crew: 'crew1', active: true }))
     await assertSucceeds(setDoc(doc(as(ADMIN), 'customers', 'c3'), { name: 'New', active: true }))
   })

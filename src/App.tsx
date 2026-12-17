@@ -9,6 +9,8 @@ import Planner from './pages/admin/Planner'
 import DayRoute from './pages/admin/DayRoute'
 import CustomerHistory from './pages/admin/CustomerHistory'
 import EmployeeHome from './pages/EmployeeHome'
+import CrewCustomers from './pages/crew/CrewCustomers'
+import CrewCustomer from './pages/crew/CrewCustomer'
 
 export default function App() {
   const a = useAuth()
@@ -30,7 +32,10 @@ export default function App() {
         </Routes>
       ) : (
         <Routes>
-          <Route path="*" element={<EmployeeHome />} />
+          <Route path="/" element={<EmployeeHome />} />
+          <Route path="/customers" element={<CrewCustomers />} />
+          <Route path="/customers/:id" element={<CrewCustomer />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       )}
     </BrowserRouter>

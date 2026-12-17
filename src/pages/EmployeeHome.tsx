@@ -1,6 +1,6 @@
 import { shortAddress } from '../lib/format'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Page } from '../components'
 import { useAuth } from '../lib/auth'
 import { prettyDate, todayLocal } from '../lib/dates'
@@ -95,6 +95,7 @@ export default function EmployeeHome() {
       {isAdmin && jobs && (
         <button className="btn btn-outline btn-block add-stop" onClick={() => setAdding(true)}>+ Add a lawn to today</button>
       )}
+      <Link to="/customers" className="btn btn-outline btn-block add-stop">Customer list</Link>
       {adding && customers && (
         <AddJob date={date} crew={crew} customers={customers}
           nextOrder={jobs?.length ? Math.max(...jobs.map((j) => j.order % 1000)) + 1 : 1} onClose={() => setAdding(false)} />
@@ -125,10 +126,11 @@ function CurrentStop({ j, n, email, propertyNotes, onNote }: { j: WithId<Job>; n
         {j.kind !== 'regular' && <span className="tag tag-alt">{j.kind === 'side-job' ? 'Side job' : 'One-time'}</span>}
         {started && <span className="tag st-in_progress">Started {timeOf(j.startedAt)}</span>}
       </div>
-      <h1 className="stop-name">{shortAddress(j.address)}</h1>
+      <h1 className="stop-name"><Link to={`/customers/${j.customerId}`} className="plain-link">{shortAddress(j.address)}</Link></h1>
       <p className="stop-address">{j.customerName}</p>
       {j.description && <p className="stop-desc">{j.description}</p>}
       {j.info && <p className="stop-notes">{j.info}</p>}
+      <Link to={`/customers/${j.customerId}`} className="link-btn info-link">Customer info and past visits ›</Link>
 
       <NotesList notes={propertyNotes} />
 
