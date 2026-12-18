@@ -11,3 +11,7 @@ export function secretValue(s: { value: () => string }): string {
   try { v = s.value().trim() } catch { v = '' }
   return v && v !== 'not-set' ? v : ''
 }
+
+// Stripe (Stage 6). Only test keys (sk_test_...) are used until live payments are approved; see shared/payments.ts.
+export const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY')
+export const STRIPE_WEBHOOK_SECRET = defineSecret('STRIPE_WEBHOOK_SECRET')

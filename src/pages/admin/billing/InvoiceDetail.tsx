@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Field, Modal, Page } from '../../../components'
 import {
   approveInvoices, createCreditNote, deleteInvoiceDraft, describeEmailRun, duplicateInvoice, openInvoicePdf, refreshInvoiceDraft, sendInvoiceEmails,
-  STATUS_LABEL, updateInvoiceDraft, useCreditNotes, useInvoice, voidInvoice,
+  STATUS_LABEL, updateInvoiceDraft, useCreditNotes, useInvoice, usePayments, voidInvoice,
 } from '../../../lib/invoices'
 import { EMAIL_STATE_LABEL, emailProblem } from '../../../../shared/emails'
 import type { WithId } from '../../../lib/data'
@@ -131,7 +131,8 @@ export default function InvoiceDetail() {
           {!draft && <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => void act(async () => { const r = await duplicateInvoice({ invoiceId: inv.id }); navigate(`/billing/invoices/${r.invoiceId}`) })}>Copy to new draft</button>}
         </div>
       </section>
-      {inv.email && <EmailStatus invoice={inv} />}
+      {!draft && <CustomerPage invoice={inv} />}
+      {(inv.email || (inv.emailLog?.length ?? 0) > 0) && <EmailStatus invoice={inv} />}
       {modal === 'edit' && <EditDraft invoice={inv} onClose={() => setModal(null)} />}
       {modal === 'void' && <VoidForm invoice={inv} onClose={() => setModal(null)} />}
       {modal === 'credit' && <CreditForm invoice={inv} onClose={() => setModal(null)} />}
@@ -139,17 +140,51 @@ export default function InvoiceDetail() {
   )
 }
 
+/** The customer's own page for this invoice (view, download, pay by card), and the payments recorded on it. */
+function CustomerPage({ invoice }: { invoice: WithId<Invoice> }) {
+  const payments = usePayments(invoice.id)
+  const [copied, setCopied] = useState(false)
+  const url = invoice.payToken ? `${window.location.origin}/i/${invoice.payToken}` : ''
+  return (
+    <section className="card">
+      <h3>Customer page and payments</h3>
+      {url ? (
+        <p className="small">
+          <a href={url} target="_blank" rel="noreferrer">Open the customer's page</a>{' · '}
+          <button className="link-btn" style={{ marginLeft: 0, padding: 0 }} onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true))}>{copied ? 'Link copied' : 'Copy link'}</button>
+          <span className="muted"> · the link is in the invoice email and on the PDF. Anyone with it can see this invoice, so only share it with the customer.</span>
+        </p>
+      ) : <p className="muted small">The customer's page link is made when the invoice is emailed.</p>}
+      {payments.length ? (
+        <table className="table">
+          <thead><tr><th>Date</th><th>How</th><th className="num">Amount</th><th className="num">Stripe fee</th></tr></thead>
+          <tbody>
+            {payments.map((p) => (
+              <tr key={p.id}>
+                <td>{formatShortDate(p.date)}</td>
+                <td>{p.amount < 0 ? 'Refund' : p.method === 'card' ? 'Card' : p.method}{p.stripe?.test ? ' (test)' : ''}{p.stripe?.disputed ? ' · disputed' : ''}{p.toCredit ? <div className="muted small">{formatCAD(Math.abs(p.toCredit))} {p.toCredit > 0 ? 'extra went to account credit' : 'came off account credit'}</div> : null}</td>
+                <td className="num">{formatCAD(p.amount)}</td>
+                <td className="num">{p.stripe?.fee != null ? formatCAD(p.stripe.fee) : '-'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : <p className="muted small">No payments yet.</p>}
+    </section>
+  )
+}
+
 function EmailStatus({ invoice }: { invoice: WithId<Invoice> }) {
-  const e = invoice.email!
+  const e = invoice.email
   const log = [...(invoice.emailLog ?? [])].reverse()
   return (
     <section className="card">
-      <h3>Email</h3>
-      <p className={emailProblem(e) ? 'error' : 'muted'}>
+      <h3>Email and payment history</h3>
+      {e && <p className={emailProblem(e) ? 'error' : 'muted'}>
         {EMAIL_STATE_LABEL[e.state]}{e.error && emailProblem(e) ? `: ${e.error}` : ''}
         {e.to.length > 0 && ` · to ${e.to.join(', ')}`}
         {e.test && ` (test mode, for ${(e.intended ?? []).join(', ')})`}
-      </p>
+      </p>}
       {emailProblem(e) && <p className="muted small">Check the customer's email address on their Billing card, then press Send again.</p>}
       {log.length > 0 && (
         <ul className="muted small" style={{ paddingLeft: '1.2rem' }}>

@@ -4,7 +4,7 @@ import { collection, doc, limit, onSnapshot, query, where } from 'firebase/fires
 import { getFunctions, httpsCallable } from 'firebase/functions'
 import { app, db } from './firebase'
 import type { WithId } from './data'
-import type { CreditNote, Invoice, InvoiceLine } from '../../shared/billingTypes'
+import type { CreditNote, Invoice, InvoiceLine, Payment } from '../../shared/billingTypes'
 import { FUNCTIONS_REGION } from '../../shared/billingSettings'
 
 const functions = getFunctions(app, FUNCTIONS_REGION)
@@ -40,6 +40,13 @@ export function useCreditNotes(invoiceId: string) {
   const [items, setItems] = useState<WithId<CreditNote>[]>([])
   useEffect(() => onSnapshot(query(collection(db, 'creditNotes'), where('invoiceId', '==', invoiceId)),
     (s) => setItems(s.docs.map((d) => ({ id: d.id, ...(d.data() as CreditNote) })).sort((a, b) => a.number.localeCompare(b.number)))), [invoiceId])
+  return items
+}
+
+export function usePayments(invoiceId: string) {
+  const [items, setItems] = useState<WithId<Payment>[]>([])
+  useEffect(() => onSnapshot(query(collection(db, 'payments'), where('invoiceId', '==', invoiceId)),
+    (s) => setItems(s.docs.map((d) => ({ id: d.id, ...(d.data() as Payment) })).sort((a, b) => a.date.localeCompare(b.date)))), [invoiceId])
   return items
 }
 

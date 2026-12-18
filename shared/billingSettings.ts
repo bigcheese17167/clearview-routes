@@ -1,5 +1,6 @@
 import type { BillingSettings } from './billingTypes'
 import { DEFAULT_INVOICE_MESSAGE, DEFAULT_INVOICE_SUBJECT } from './emails'
+import { DEFAULT_APP_URL } from './payments'
 
 /** Starting values for settings/billing, from what Liam gave us. Editable on the Billing settings page. */
 export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
@@ -23,6 +24,7 @@ export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
   dailyEmailLimit: 90,
   invoiceEmailSubject: DEFAULT_INVOICE_SUBJECT,
   invoiceEmailMessage: DEFAULT_INVOICE_MESSAGE,
+  appUrl: DEFAULT_APP_URL,
 }
 
 /** HST is charged only once a registration number is saved. */

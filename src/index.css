@@ -236,3 +236,16 @@ legend { font-weight: 600; color: var(--green); padding: 0 0.35rem; }
 .facts.totals { margin-left: auto; width: max-content; min-width: 240px; }
 .facts.totals dd { text-align: right; }
 @media (max-width: 600px) { .invoice-lines th:first-child, .invoice-lines td:first-child { display: none; } }
+
+/* Customer invoice page (/i/<token>) */
+.pub-page { max-width: 640px; display: grid; gap: 1rem; }
+.pub-summary { text-align: center; display: grid; gap: 0.5rem; justify-items: center; }
+.pub-summary p { margin: 0; }
+.pub-amount { font-size: 2.6rem; color: var(--green); }
+.pub-etransfer { text-align: left; width: 100%; border-top: 1px solid var(--surface-2); padding-top: 0.75rem; margin-top: 0.5rem; }
+.pub-etransfer p { margin-top: 0.25rem; }
+.pub-lines { list-style: none; padding: 0; margin: 1rem 0; }
+.pub-lines li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--surface-2); }
+.pub-lines .num { white-space: nowrap; }
+.pub-footer { text-align: center; line-height: 1.6; }
+.pub-footer a { color: var(--green); }

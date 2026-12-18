@@ -45,11 +45,15 @@ export function recipients(inv: Pick<Invoice, 'billTo'>, s: Pick<BillingSettings
 export interface RenderedEmail { from: string; replyTo: string; subject: string; html: string; text: string }
 
 /** The new-invoice email: the admin's wording, the amount and due date, and how to pay. The PDF is attached separately. */
-export function renderInvoiceEmail(inv: EmailInvoice, s: EmailSettings, intended: string[] = []): RenderedEmail {
+export interface PayLink { url: string; card: boolean }
+
+export function renderInvoiceEmail(inv: EmailInvoice, s: EmailSettings, intended: string[] = [], link?: PayLink): RenderedEmail {
   let subject = fillTemplate(s.invoiceEmailSubject?.trim() || DEFAULT_INVOICE_SUBJECT, inv, s).replace(/[\r\n]+/g, ' ').slice(0, 200)
   if (s.emailTestMode !== false) subject = `[TEST for ${intended.join(', ') || 'no email on file'}] ${subject}`
   const message = fillTemplate(s.invoiceEmailMessage?.trim() || DEFAULT_INVOICE_MESSAGE, inv, s)
+  const online = link ? `${link.card ? 'Pay by credit or debit card, or view your invoice, online' : 'View your invoice online'}: ${link.url}` : ''
   const pay = [
+    ...(online ? [online] : []),
     `Pay by Interac e-Transfer to ${s.etransferEmail}${s.etransferAutoDeposit ? ' (auto-deposit, no security question needed)' : ''}.`,
     `Please put invoice ${inv.number ?? ''} in the message.`,
   ]
@@ -71,12 +75,45 @@ export function renderInvoiceEmail(inv: EmailInvoice, s: EmailSettings, intended
 <tr><td style="padding:24px;font-size:15px;line-height:1.5">${paras}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e2e4dc;border-bottom:1px solid #e2e4dc;margin:8px 0 18px;font-size:15px">${rows}</table>
 <p style="margin:0 0 6px;font-weight:700">How to pay</p>
-${pay.map((p) => `<p style="margin:0 0 6px">${esc(p)}</p>`).join('')}
+${link ? button(link) : ''}
+${pay.slice(online ? 1 : 0).map((p) => `<p style="margin:0 0 6px">${esc(p)}</p>`).join('')}
 <p style="margin:18px 0 0;color:#6b6b66;font-size:13px">Your invoice is attached as a PDF.</p>
 </td></tr>
 <tr><td style="padding:14px 24px;background:#f9faf7;color:#6b6b66;font-size:12px">${esc(contact)}</td></tr>
 </table></td></tr></table></body></html>`
   return { from: `${s.businessName.replace(/[<>"\r\n]/g, '')} <${s.fromEmail}>`, replyTo: s.replyTo || s.email, subject, html, text }
+}
+
+const button = (link: PayLink) =>
+  `<p style="margin:6px 0 14px"><a href="${esc(link.url)}" style="display:inline-block;background:#2e6b33;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:6px">${link.card ? 'View and pay online' : 'View invoice online'}</a></p>`
+
+function wrapHtml(s: Pick<BillingSettings, 'businessName'>, body: string, contact: string) {
+  return `<!DOCTYPE html><html><body style="margin:0;background:#f4f6f2;font-family:Helvetica,Arial,sans-serif;color:#222">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f2;padding:24px 0"><tr><td align="center">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:8px;overflow:hidden">
+<tr><td style="background:#2e6b33;color:#ffffff;padding:18px 24px;font-size:20px;font-weight:700">${esc(s.businessName)}</td></tr>
+<tr><td style="padding:24px;font-size:15px;line-height:1.5">${body}</td></tr>
+<tr><td style="padding:14px 24px;background:#f9faf7;color:#6b6b66;font-size:12px">${esc(contact)}</td></tr>
+</table></td></tr></table></body></html>`
+}
+
+/** The thank-you email after a card payment. */
+export function renderReceiptEmail(
+  inv: Pick<Invoice, 'number' | 'billTo' | 'balance'>, amount: number, date: string,
+  s: Pick<BillingSettings, 'businessName' | 'phone' | 'email' | 'replyTo' | 'fromEmail' | 'emailTestMode'>, intended: string[] = [], link?: string,
+): RenderedEmail {
+  let subject = `Payment received for invoice ${inv.number ?? ''}, thank you`
+  if (s.emailTestMode !== false) subject = `[TEST for ${intended.join(', ') || 'no email on file'}] ${subject}`
+  const first = inv.billTo.name.split(/\s+/)[0] || inv.billTo.name
+  const message = `Hi ${first},\n\nThank you for your payment of ${formatCAD(amount)} by card on ${formatLongDate(date)} for invoice ${inv.number ?? ''}.`
+  const summary: [string, string][] = [['Invoice', inv.number ?? ''], ['Paid', formatCAD(amount)], ['Still owing', formatCAD(Math.max(0, inv.balance))]]
+  const contact = [s.businessName, s.phone, s.replyTo || s.email].filter(Boolean).join(' · ')
+  const text = [message, '', ...summary.map(([k, v]) => `${k}: ${v}`), ...(link ? ['', `Your invoice: ${link}`] : []), '', contact].join('\n')
+  const rows = summary.map(([k, v]) => `<tr><td style="padding:6px 0;color:#6b6b66">${esc(k)}</td><td style="padding:6px 0;text-align:right;font-weight:600">${esc(v)}</td></tr>`).join('')
+  const body = message.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${esc(p)}</p>`).join('')
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e2e4dc;border-bottom:1px solid #e2e4dc;margin:8px 0 18px;font-size:15px">${rows}</table>`
+    + (link ? `<p style="margin:0"><a href="${esc(link)}" style="color:#2e6b33">View your invoice</a></p>` : '')
+  return { from: `${s.businessName.replace(/[<>"\r\n]/g, '')} <${s.fromEmail}>`, replyTo: s.replyTo || s.email, subject, html: wrapHtml(s, body, contact), text }
 }
 
 /** How far along an email is. A later report never moves it backwards (webhooks can arrive out of order). */

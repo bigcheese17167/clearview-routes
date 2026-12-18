@@ -15,6 +15,7 @@ import { audit } from './audit'
 import { invoicePdf } from './pdf'
 import { processEmailQueue, queueInvoiceEmails } from './emails'
 import { RESEND_API_KEY } from './secrets'
+import { addPayLink } from './payLinks'
 
 const ID = /^[A-Za-z0-9_-]{1,120}$/
 const db = () => getFirestore()
@@ -214,6 +215,7 @@ export async function approveInvoice(invoiceId: string, actor: string) {
       ...inv, ...billTo(customer.data(), profile), hst: hstFor(s.hstNumber),
       number: formatInvoiceNumber(year, seq), issueDate: today, dueDate: addDays(today, profile?.termsDays ?? s.defaultTermsDays),
       status: 'approved', issuedBy: actor, pdfPath: `invoices/${invoiceId}.pdf`,
+      payToken: inv.payToken ?? addPayLink(tx, invoiceId),
     }
     Object.assign(next, totalsFor(next))
     if (next.total < 0) throw new InvoiceError('The total can\'t be below $0.')

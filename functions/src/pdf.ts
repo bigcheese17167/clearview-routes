@@ -3,6 +3,7 @@ import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFPage } 
 import type { BillingSettings, Invoice } from '../../shared/billingTypes'
 import { formatLongDate, formatShortDate } from '../../shared/dates'
 import { formatCAD } from '../../shared/money'
+import { payUrl } from '../../shared/payments'
 
 const GREEN = rgb(0.18, 0.42, 0.2)
 const INK = rgb(0.13, 0.13, 0.13)
@@ -28,7 +29,7 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
   return out
 }
 
-type Settings = Pick<BillingSettings, 'businessName' | 'address' | 'phone' | 'email' | 'etransferEmail' | 'etransferAutoDeposit'>
+type Settings = Pick<BillingSettings, 'businessName' | 'address' | 'phone' | 'email' | 'etransferEmail' | 'etransferAutoDeposit'> & Partial<Pick<BillingSettings, 'appUrl' | 'cardPaymentsEnabled'>>
 
 /** Draws the invoice. Drafts and voided invoices get a large stamp across the page. */
 export async function invoicePdf(inv: Invoice & { id?: string }, s: Settings): Promise<Uint8Array> {
@@ -133,7 +134,10 @@ export async function invoicePdf(inv: Invoice & { id?: string }, s: Settings): P
   y -= 10
   draw('HOW TO PAY', M, y, { size: 8, f: bold, color: MUTED })
   y -= 14
-  const pay = [`Interac e-Transfer to ${s.etransferEmail}${s.etransferAutoDeposit ? ' (auto-deposit, no password needed)' : ''}. Please include the invoice number.`]
+  const pay: string[] = []
+  if (inv.payToken && inv.status !== 'void' && inv.status !== 'draft')
+    pay.push(`${s.cardPaymentsEnabled !== false ? 'Pay by credit or debit card, or view this invoice, online' : 'View this invoice online'}: ${payUrl(s.appUrl, inv.payToken)}`)
+  pay.push(`Interac e-Transfer to ${s.etransferEmail}${s.etransferAutoDeposit ? ' (auto-deposit, no password needed)' : ''}. Please include the invoice number.`)
   if (inv.note) pay.push('', inv.note)
   for (const t of pay.flatMap((p) => (p ? wrap(p, font, 10, W - 2 * M) : ['']))) { ensure(14); draw(t, M, y); y -= 13 }
   draw(`Thank you for choosing ${s.businessName}.`, M, M, { size: 9, color: MUTED })

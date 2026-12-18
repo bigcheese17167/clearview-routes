@@ -15,6 +15,8 @@ import { requireAdmin } from './auth'
 import { ISSUED, pdfStore, settings, strip } from './invoices'
 import { invoicePdf } from './pdf'
 import { RESEND_API_KEY, RESEND_WEBHOOK_SECRET, secretValue } from './secrets'
+import { ensurePayLink } from './payLinks'
+import { payUrl } from '../../shared/payments'
 
 const ID = /^[A-Za-z0-9_-]{1,120}$/
 const db = () => getFirestore()
@@ -123,9 +125,10 @@ async function claim(invoiceId: string, s: BillingSettings): Promise<Claim | 'li
 async function deliver(invoiceId: string, c: Claim, apiKey: string): Promise<boolean> {
   const { inv, s } = c
   try {
+    const token = inv.payToken ?? await ensurePayLink(invoiceId)
     let pdf = inv.pdfPath ? await pdfStore.load(inv.pdfPath).catch(() => null) : null
-    if (!pdf) pdf = await invoicePdf(inv, s)
-    const r = renderInvoiceEmail(inv, s, c.intended)
+    if (!pdf) pdf = await invoicePdf({ ...inv, payToken: token ?? undefined }, s)
+    const r = renderInvoiceEmail(inv, s, c.intended, token ? { url: payUrl(s.appUrl, token), card: s.cardPaymentsEnabled !== false } : undefined)
     const { id } = await mailer.send({
       from: r.from, to: c.to, reply_to: r.replyTo, subject: r.subject, html: r.html, text: r.text,
       attachments: [{ filename: `${inv.number ?? 'invoice'}.pdf`, content: Buffer.from(pdf).toString('base64') }],
