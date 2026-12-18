@@ -13,12 +13,14 @@ import { buildLines, creditNoteAmounts, formatCreditNoteNumber, hstFor, InvoiceE
 import { requireAdmin } from './auth'
 import { audit } from './audit'
 import { invoicePdf } from './pdf'
+import { processEmailQueue, queueInvoiceEmails } from './emails'
+import { RESEND_API_KEY } from './secrets'
 
 const ID = /^[A-Za-z0-9_-]{1,120}$/
 const db = () => getFirestore()
 const invRef = (id: string) => db().doc(`invoices/${id}`)
 const recRef = (id: string) => db().doc(`serviceRecords/${id}`)
-const ISSUED = new Set(['approved', 'sent', 'partial', 'paid', 'overdue'])
+export const ISSUED = new Set(['approved', 'sent', 'partial', 'paid', 'overdue'])
 
 /** Where PDFs are kept. Swapped out in tests, which have no Cloud Storage emulator. */
 export const pdfStore = {
@@ -29,7 +31,7 @@ export const pdfStore = {
   },
 }
 
-async function settings(tx?: Transaction): Promise<BillingSettings> {
+export async function settings(tx?: Transaction): Promise<BillingSettings> {
   const ref = db().doc('settings/billing')
   const s = (tx ? await tx.get(ref) : await ref.get()).data()
   return { ...DEFAULT_BILLING_SETTINGS, ...(s ?? {}) } as BillingSettings
@@ -57,7 +59,7 @@ function billTo(customer: { name?: string; address?: string } | undefined, profi
 }
 
 /** Drops undefined values (Firestore rejects them) while leaving Timestamps and other special values as they are. */
-function strip<T>(o: T): T {
+export function strip<T>(o: T): T {
   if (Array.isArray(o)) return o.map(strip) as T
   if (o && typeof o === 'object' && Object.getPrototypeOf(o) === Object.prototype)
     return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => [k, strip(v)])) as T
@@ -312,10 +314,14 @@ export const deleteInvoiceDraft = onCall(opts, async (req) => {
   return { ok: true }
 })
 
-/** Approves one or many drafts. Each is its own transaction, so one problem doesn't hold up the rest. */
-export const approveInvoices = onCall(opts, async (req) => {
+/**
+ * Approves one or many drafts. Each is its own transaction, so one problem doesn't hold up the rest.
+ * send = also email the ones just approved (Approve and email all).
+ */
+export const approveInvoices = onCall({ ...opts, timeoutSeconds: 540, secrets: [RESEND_API_KEY] }, async (req) => {
   const admin = await requireAdmin(req)
   const ids = (req.data as { invoiceIds?: unknown } | null)?.invoiceIds
+  const send = (req.data as { send?: unknown } | null)?.send === true
   if (!Array.isArray(ids) || !ids.length || ids.length > 300) throw new HttpsError('invalid-argument', 'Pick at least one draft.')
   const results = []
   for (const id of ids.map((i) => idArg(i))) {
@@ -326,7 +332,10 @@ export const approveInvoices = onCall(opts, async (req) => {
       results.push({ invoiceId: id, status: 'error' as const, message: e instanceof InvoiceError || e instanceof HttpsError ? e.message : 'Something went wrong. Try again.' })
     }
   }
-  return { results }
+  if (!send) return { results }
+  const approved = results.filter((r) => r.status === 'approved').map((r) => r.invoiceId)
+  const queued = await queueInvoiceEmails(approved, admin)
+  return { results, emails: { results: queued, ...(await processEmailQueue()) } }
 })
 
 /** Voids an issued invoice that has no payments. Its visits either go back to "ready to bill" or are written off. */

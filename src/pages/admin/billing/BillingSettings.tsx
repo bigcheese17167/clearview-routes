@@ -3,6 +3,7 @@ import { Field, Page } from '../../../components'
 import { saveBillingSettings, useBillingSettings } from '../../../lib/billing'
 import type { BillingSettings as Settings } from '../../../../shared/billingTypes'
 import { HST_NUMBER } from '../../../../shared/billingSettings'
+import { PLACEHOLDERS } from '../../../../shared/emails'
 import { BillingNav } from './BillingNav'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -33,6 +34,10 @@ export default function BillingSettings() {
       hst && !HST_NUMBER.test(hst) && 'HST numbers look like 123456789 RT0001.',
       !(s!.defaultTermsDays >= 0 && s!.defaultTermsDays <= 90) && 'Payment terms must be 0 to 90 days.',
       !(s!.reminderEveryDays >= 1 && s!.reminderEveryDays <= 60) && 'Reminders must be every 1 to 60 days.',
+      !EMAIL.test(s!.fromEmail) && 'Send-from address isn\'t valid.',
+      !(Number.isInteger(s!.dailyEmailLimit) && s!.dailyEmailLimit >= 1 && s!.dailyEmailLimit <= 1000) && 'Daily email limit must be 1 to 1000.',
+      !s!.invoiceEmailSubject.trim() && 'The email subject can\'t be empty.',
+      !s!.invoiceEmailMessage.trim() && 'The email message can\'t be empty.',
     ].filter(Boolean)
     if (problems.length) { setProblem(problems.join(' ')); return }
     setBusy(true)
@@ -87,7 +92,21 @@ export default function BillingSettings() {
 
         <fieldset>
           <legend>Email and reminders</legend>
-          <Field label="Customer replies go to"><input className="input" type="email" {...text('replyTo')} /></Field>
+          <label className="check"><input type="checkbox" {...check('emailTestMode')} /> Test mode: send every email to {s.email || 'the business email'} instead of the customer</label>
+          <p className="muted small">Leave this on until you've checked a few invoice emails yourself. Turn it off to start emailing customers.</p>
+          <div className="form-row">
+            <Field label="Send from"><input className="input" type="email" {...text('fromEmail')} /></Field>
+            <Field label="Customer replies go to"><input className="input" type="email" {...text('replyTo')} /></Field>
+          </div>
+          <Field label="Most emails a day">
+            <input className="input" type="number" min={1} max={1000} value={s.dailyEmailLimit} onChange={(e) => set('dailyEmailLimit', Number(e.target.value))} />
+          </Field>
+          <p className="muted small">Resend's free plan allows 100 a day. Anything over this waits until 8 a.m. the next day.</p>
+          <Field label="Invoice email subject"><input className="input" {...text('invoiceEmailSubject')} /></Field>
+          <Field label="Invoice email message">
+            <textarea className="input" rows={6} value={s.invoiceEmailMessage} onChange={(e) => set('invoiceEmailMessage', e.target.value)} />
+          </Field>
+          <p className="muted small">You can use {PLACEHOLDERS.join(' ')}. The amount, due date, e-Transfer instructions and the PDF are added automatically.</p>
           <div className="form-row">
             <Field label="Overdue reminder every (days)">
               <input className="input" type="number" min={1} max={60} value={s.reminderEveryDays} onChange={(e) => set('reminderEveryDays', Number(e.target.value))} />
@@ -95,7 +114,7 @@ export default function BillingSettings() {
           </div>
           <label className="check"><input type="checkbox" {...check('autoReminders')} /> Send overdue reminders automatically</label>
           <label className="check"><input type="checkbox" {...check('autoSendMonthly')} /> Send month-end invoices without my approval</label>
-          <p className="muted small">Emails start once invoice sending is set up (stage 5).</p>
+          <p className="muted small">Reminders and automatic month-end sending start in a later update.</p>
         </fieldset>
 
         {problem && <p className="error">{problem}</p>}

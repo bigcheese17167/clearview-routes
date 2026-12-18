@@ -159,7 +159,7 @@ describe('property notes', () => {
 
 describe('billing data', () => {
   const adminOnly = ['billingProfiles', 'serviceRecords', 'invoices', 'payments', 'creditNotes', 'billingRuns', 'auditLog']
-  const serverOnly = ['invoiceLinks', 'counters', 'stripeEvents', 'emailEvents']
+  const serverOnly = ['invoiceLinks', 'counters', 'stripeEvents', 'emailEvents', 'emailQueue', 'emailMessages']
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore()

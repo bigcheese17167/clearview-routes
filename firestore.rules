@@ -119,6 +119,6 @@ service cloud.firestore {
     match /creditNotes/{noteId} { allow read: if isAdmin(); }
     match /billingRuns/{runId} { allow read: if isAdmin(); }
     match /auditLog/{entryId} { allow read: if isAdmin(); }
-    // invoiceLinks, counters, stripeEvents and emailEvents have no rules here: no browser can read or write them.
+    // invoiceLinks, counters, stripeEvents, emailEvents, emailQueue and emailMessages have no rules here: no browser can read or write them.
   }
 }

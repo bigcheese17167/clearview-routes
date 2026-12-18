@@ -7,6 +7,7 @@ import {
   refreshInvoiceDraft, runMonthlyBilling, updateInvoiceDraft, voidInvoice,
 } from '../src/invoices'
 import { correctServiceRecord, syncServiceRecord } from '../src/serviceRecords'
+import { previousMonth, todayInToronto } from '../../shared/dates'
 import '../src/index'
 
 process.env.GCLOUD_PROJECT ??= 'demo-clearview'
@@ -89,8 +90,7 @@ describe('month-end run', () => {
 
 describe('one customer’s month invoice', () => {
   it('shares the run’s record, so the month-end run won’t bill that month again', async () => {
-    const last = new Date(); last.setDate(1); last.setMonth(last.getMonth() - 1)
-    const ym = last.toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }).slice(0, 7)
+    const ym = previousMonth(todayInToronto()).label // Windsor's last month, whatever the machine's time zone
     await record('m1', 'c2', `${ym}-05`, 4000)
     const { invoiceId } = await call<{ invoiceId: string }>(createInvoiceDraft, { customerId: 'c2', type: 'month' })
     expect(invoiceId).toBe(`${ym}_c2`)

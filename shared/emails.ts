@@ -1,0 +1,115 @@
+// Invoice emails (Stage 5): wording, who receives them, and how delivery reports update an invoice.
+// Pure functions, shared by the server (which sends) and the admin app (which shows status).
+import type { BillingSettings, EmailState, Invoice, InvoiceEmail } from './billingTypes'
+import { formatLongDate } from './dates'
+import { formatCAD } from './money'
+
+export const DEFAULT_INVOICE_SUBJECT = 'Invoice {number} from {business}'
+export const DEFAULT_INVOICE_MESSAGE =
+  'Hi {name},\n\nThank you for choosing {business}. Your invoice {number} for {total} is attached and is due {due}.\n\nIf you have any questions, just reply to this email.'
+
+/** The placeholders that can be used in the subject and message. */
+export const PLACEHOLDERS = ['{name}', '{number}', '{total}', '{balance}', '{due}', '{business}'] as const
+
+const EMAIL = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/
+export const isEmail = (s: string) => EMAIL.test(s.trim())
+
+type EmailSettings = Pick<BillingSettings, 'businessName' | 'phone' | 'email' | 'replyTo' | 'etransferEmail' | 'etransferAutoDeposit'
+  | 'fromEmail' | 'emailTestMode' | 'invoiceEmailSubject' | 'invoiceEmailMessage'>
+type EmailInvoice = Pick<Invoice, 'number' | 'billTo' | 'total' | 'balance' | 'dueDate' | 'issueDate' | 'period'>
+
+export const fillTemplate = (template: string, inv: EmailInvoice, s: Pick<BillingSettings, 'businessName'>) =>
+  template.replace(/\{(name|number|total|balance|due|business)\}/g, (_, k: string) => {
+    switch (k) {
+      case 'name': return inv.billTo.name.split(/\s+/)[0] || inv.billTo.name
+      case 'number': return inv.number ?? ''
+      case 'total': return formatCAD(inv.total)
+      case 'balance': return formatCAD(inv.balance)
+      case 'due': return inv.dueDate ? formatLongDate(inv.dueDate) : 'on receipt'
+      default: return s.businessName
+    }
+  })
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+
+/**
+ * Who the email goes to. In test mode every email goes to the business's own address instead of the customer,
+ * so nothing reaches a customer until test mode is switched off.
+ */
+export function recipients(inv: Pick<Invoice, 'billTo'>, s: Pick<BillingSettings, 'emailTestMode' | 'email'>): { to: string[]; intended: string[]; test: boolean } {
+  const intended = [...new Set(inv.billTo.emails.map((e) => e.trim().toLowerCase()).filter(isEmail))].slice(0, 5)
+  if (s.emailTestMode !== false) return { to: [s.email.trim().toLowerCase()], intended, test: true }
+  return { to: intended, intended, test: false }
+}
+
+export interface RenderedEmail { from: string; replyTo: string; subject: string; html: string; text: string }
+
+/** The new-invoice email: the admin's wording, the amount and due date, and how to pay. The PDF is attached separately. */
+export function renderInvoiceEmail(inv: EmailInvoice, s: EmailSettings, intended: string[] = []): RenderedEmail {
+  let subject = fillTemplate(s.invoiceEmailSubject?.trim() || DEFAULT_INVOICE_SUBJECT, inv, s).replace(/[\r\n]+/g, ' ').slice(0, 200)
+  if (s.emailTestMode !== false) subject = `[TEST for ${intended.join(', ') || 'no email on file'}] ${subject}`
+  const message = fillTemplate(s.invoiceEmailMessage?.trim() || DEFAULT_INVOICE_MESSAGE, inv, s)
+  const pay = [
+    `Pay by Interac e-Transfer to ${s.etransferEmail}${s.etransferAutoDeposit ? ' (auto-deposit, no security question needed)' : ''}.`,
+    `Please put invoice ${inv.number ?? ''} in the message.`,
+  ]
+  const summary: [string, string][] = [
+    ['Invoice', inv.number ?? ''],
+    ...(inv.issueDate ? [['Date', formatLongDate(inv.issueDate)] as [string, string]] : []),
+    ['Amount due', formatCAD(inv.balance)],
+    ['Due', inv.dueDate ? formatLongDate(inv.dueDate) : 'On receipt'],
+  ]
+  const contact = [s.businessName, s.phone, s.replyTo || s.email].filter(Boolean).join(' · ')
+
+  const text = [message, '', ...summary.map(([k, v]) => `${k}: ${v}`), '', 'How to pay', ...pay, '', 'Your invoice is attached as a PDF.', '', contact].join('\n')
+  const paras = message.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${esc(p).replace(/\n/g, '<br>')}</p>`).join('')
+  const rows = summary.map(([k, v]) => `<tr><td style="padding:6px 0;color:#6b6b66">${esc(k)}</td><td style="padding:6px 0;text-align:right;font-weight:600">${esc(v)}</td></tr>`).join('')
+  const html = `<!DOCTYPE html><html><body style="margin:0;background:#f4f6f2;font-family:Helvetica,Arial,sans-serif;color:#222">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f2;padding:24px 0"><tr><td align="center">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:8px;overflow:hidden">
+<tr><td style="background:#2e6b33;color:#ffffff;padding:18px 24px;font-size:20px;font-weight:700">${esc(s.businessName)}</td></tr>
+<tr><td style="padding:24px;font-size:15px;line-height:1.5">${paras}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e2e4dc;border-bottom:1px solid #e2e4dc;margin:8px 0 18px;font-size:15px">${rows}</table>
+<p style="margin:0 0 6px;font-weight:700">How to pay</p>
+${pay.map((p) => `<p style="margin:0 0 6px">${esc(p)}</p>`).join('')}
+<p style="margin:18px 0 0;color:#6b6b66;font-size:13px">Your invoice is attached as a PDF.</p>
+</td></tr>
+<tr><td style="padding:14px 24px;background:#f9faf7;color:#6b6b66;font-size:12px">${esc(contact)}</td></tr>
+</table></td></tr></table></body></html>`
+  return { from: `${s.businessName.replace(/[<>"\r\n]/g, '')} <${s.fromEmail}>`, replyTo: s.replyTo || s.email, subject, html, text }
+}
+
+/** How far along an email is. A later report never moves it backwards (webhooks can arrive out of order). */
+const RANK: Record<EmailState, number> = { queued: 0, sending: 0, failed: 0, sent: 1, delayed: 1, delivered: 2, bounced: 3, complained: 3 }
+
+export const RESEND_EVENTS: Record<string, EmailState> = {
+  'email.sent': 'sent',
+  'email.delivered': 'delivered',
+  'email.delivery_delayed': 'delayed',
+  'email.bounced': 'bounced',
+  'email.complained': 'complained',
+  'email.failed': 'failed',
+}
+
+/** The invoice's email status after a delivery report, or null if the report is about an older send or would move it backwards. */
+export function applyEmailEvent(current: InvoiceEmail | undefined, messageId: string, state: EmailState, detail?: string): InvoiceEmail | null {
+  if (!current || current.messageId !== messageId) return null
+  if (state === 'failed' ? RANK[current.state] > 1 : RANK[state] < RANK[current.state]) return null
+  if (state === current.state && !detail) return null
+  return { ...current, state, ...(detail ? { error: detail.slice(0, 300) } : {}) }
+}
+
+/** Plain words for the admin app. */
+export const EMAIL_STATE_LABEL: Record<EmailState, string> = {
+  queued: 'Waiting to send (daily email limit)',
+  sending: 'Sending…',
+  sent: 'Sent, waiting for delivery report',
+  delayed: 'Delivery delayed, still trying',
+  delivered: 'Delivered',
+  bounced: 'Bounced: the address didn’t accept it',
+  complained: 'Marked as spam by the customer',
+  failed: 'Not sent',
+}
+
+/** Statuses where the admin should look at it and probably press Send again. */
+export const emailProblem = (e?: InvoiceEmail) => !!e && (e.state === 'bounced' || e.state === 'complained' || e.state === 'failed')

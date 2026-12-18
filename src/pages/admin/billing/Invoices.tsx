@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Field, Modal, Page } from '../../../components'
 import { useCustomers } from '../../../lib/data'
-import { approveInvoices, buildMonthlyDrafts, createInvoiceDraft, STATUS_LABEL, useInvoices, type InvoiceTab } from '../../../lib/invoices'
+import { approveInvoices, buildMonthlyDrafts, createInvoiceDraft, describeEmailRun, sendInvoiceEmails, STATUS_LABEL, useInvoices, type InvoiceTab } from '../../../lib/invoices'
+import { EMAIL_STATE_LABEL, emailProblem } from '../../../../shared/emails'
 import { previousMonth, todayInToronto } from '../../../../shared/dates'
 import { formatMonth } from '../../../../shared/invoices'
 import { formatCAD, sum } from '../../../../shared/money'
@@ -36,19 +37,39 @@ export default function Invoices() {
     return parts.join(' ')
   })
 
-  const approveAll = (ids: string[], total: number) => {
-    if (!window.confirm(`Approve ${ids.length} invoice${ids.length === 1 ? '' : 's'} totalling ${formatCAD(total)}? They get invoice numbers and can no longer be edited.`)) return
+  const approveAll = (ids: string[], total: number, send: boolean) => {
+    const what = `${ids.length} invoice${ids.length === 1 ? '' : 's'} totalling ${formatCAD(total)}`
+    if (!window.confirm(send
+      ? `Approve and email ${what}? They get invoice numbers, can no longer be edited, and are emailed with the PDF attached.`
+      : `Approve ${what}? They get invoice numbers and can no longer be edited. You can email them later from the Issued tab.`)) return
     void act(async () => {
-      const { results } = await approveInvoices({ invoiceIds: ids })
+      const { results, emails } = await approveInvoices({ invoiceIds: ids, send })
       const ok = results.filter((r) => r.status === 'approved').length
       const bad = results.filter((r) => r.status === 'error')
-      if (bad.length) setProblem(`${bad.length} couldn't be approved: ${bad.map((b) => b.message).join(' ')}`)
-      return `${ok} invoice${ok === 1 ? '' : 's'} approved. Emailing them to customers arrives in the next update; for now open each one to download its PDF.`
+      const problems = bad.length ? [`${bad.length} couldn't be approved: ${bad.map((b) => b.message).join(' ')}`] : []
+      let text = `${ok} invoice${ok === 1 ? '' : 's'} approved.`
+      if (emails) {
+        const d = describeEmailRun(emails)
+        text += ` ${d.message}`
+        if (d.problem) problems.push(d.problem)
+      }
+      if (problems.length) setProblem(problems.join(' '))
+      return text
+    })
+  }
+
+  const emailUnsent = (ids: string[]) => {
+    if (!window.confirm(`Email ${ids.length} invoice${ids.length === 1 ? '' : 's'} that haven't been sent yet?`)) return
+    void act(async () => {
+      const d = describeEmailRun(await sendInvoiceEmails({ invoiceIds: ids }))
+      if (d.problem) setProblem(d.problem)
+      return d.message
     })
   }
 
   const drafts = tab === 'draft' ? items ?? [] : []
   const draftTotal = sum(drafts.map((d) => d.total))
+  const unsent = tab === 'issued' ? (items ?? []).filter((i) => i.status === 'approved' && (!i.email || i.email.state === 'failed')) : []
 
   return (
     <Page>
@@ -57,7 +78,7 @@ export default function Invoices() {
       <div className="page-head">
         <div>
           <h2>Invoices</h2>
-          <p className="muted">Build last month's drafts, check them, then approve them all at once.</p>
+          <p className="muted">Build last month's drafts, check them, then approve and email them all at once.</p>
         </div>
         <button className="btn btn-ghost-neutral" onClick={() => setCreating(true)}>New invoice</button>
       </div>
@@ -69,7 +90,15 @@ export default function Invoices() {
       {tab === 'draft' && (
         <div className="form-actions" style={{ justifyContent: 'flex-start', flexWrap: 'wrap', margin: '0.75rem 0' }}>
           <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => void build()}>Build drafts for {formatMonth(lastMonth)}</button>
-          {drafts.length > 0 && <button className="btn btn-primary" disabled={busy} onClick={() => approveAll(drafts.map((d) => d.id), draftTotal)}>Approve all {drafts.length} ({formatCAD(draftTotal)})</button>}
+          {drafts.length > 0 && <>
+            <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => approveAll(drafts.map((d) => d.id), draftTotal, false)}>Approve all, email later</button>
+            <button className="btn btn-primary" disabled={busy} onClick={() => approveAll(drafts.map((d) => d.id), draftTotal, true)}>Approve and email all {drafts.length} ({formatCAD(draftTotal)})</button>
+          </>}
+        </div>
+      )}
+      {unsent.length > 0 && (
+        <div className="form-actions" style={{ justifyContent: 'flex-start', margin: '0.75rem 0' }}>
+          <button className="btn btn-primary" disabled={busy} onClick={() => emailUnsent(unsent.map((i) => i.id))}>Email {unsent.length} not yet sent</button>
         </div>
       )}
       {message && <p className="notice">{message}</p>}
@@ -91,6 +120,8 @@ export default function Invoices() {
             <div className="list-tags">
               <span className="tag">{formatCAD(i.total)}</span>
               {tab !== 'draft' && <span className="muted small">{STATUS_LABEL[i.status]}{i.status !== 'void' && i.balance !== i.total ? `, ${formatCAD(i.balance)} owing` : ''}</span>}
+              {tab === 'issued' && emailProblem(i.email) && <span className="tag tag-warn">{EMAIL_STATE_LABEL[i.email!.state]}</span>}
+              {tab === 'issued' && i.email?.state === 'queued' && <span className="muted small">Email waiting</span>}
             </div>
           </Link>
         ))}
