@@ -1,6 +1,6 @@
 // Stage 6: the customer's invoice page and card payments. Pure functions shared by the server and the browser.
-import type { BillingSettings, Invoice, InvoiceStatus } from './billingTypes'
-import type { Cents } from './money'
+import type { BillingSettings, Invoice, InvoiceStatus, ManualMethod, PaymentMethod } from './billingTypes'
+import { assertCents, formatCAD, type Cents } from './money'
 
 /** Stripe won't take a card payment under 50 cents (CAD). */
 export const MIN_CARD_PAYMENT = 50
@@ -41,9 +41,12 @@ export interface PaymentResult {
 /**
  * The invoice after money comes in (positive) or goes back out as a refund (negative). The invoice's paid amount
  * never goes above what was owed or below zero; the rest moves the customer's account credit. A void invoice
- * keeps its status and zero balance, so anything paid on it becomes credit.
+ * keeps its status and zero balance, so anything paid on it becomes credit. With today's date, an invoice still
+ * owing after its due date is marked overdue.
  */
-export function applyPayment(inv: Pick<Invoice, 'total' | 'paid' | 'creditNoteTotal' | 'status' | 'email'>, amount: Cents): PaymentResult {
+export function applyPayment(
+  inv: Pick<Invoice, 'total' | 'paid' | 'creditNoteTotal' | 'status' | 'email'> & { dueDate?: string }, amount: Cents, today?: string,
+): PaymentResult {
   const due = inv.status === 'void' ? inv.paid : inv.total - (inv.creditNoteTotal ?? 0)
   const paid = Math.min(Math.max(due, inv.paid), Math.max(0, inv.paid + amount))
   const toCredit = amount - (paid - inv.paid)
@@ -51,8 +54,9 @@ export function applyPayment(inv: Pick<Invoice, 'total' | 'paid' | 'creditNoteTo
   const balance = Math.max(0, due - paid)
   let status: InvoiceStatus
   if (balance === 0) status = 'paid'
+  else if (inv.status === 'overdue' || (today && inv.dueDate && inv.dueDate < today)) status = 'overdue'
   else if (paid > 0) status = 'partial'
-  else status = inv.status === 'overdue' ? 'overdue' : inv.email ? 'sent' : 'approved'
+  else status = inv.email ? 'sent' : 'approved'
   return { paid, balance, status, toCredit }
 }
 
@@ -108,3 +112,48 @@ export function publicInvoice(inv: Invoice, s: BillingSettings, stripe: StripeKe
 export function reusableCheckout(c: Invoice['checkout'], balance: Cents, nowMs = Date.now()): boolean {
   return !!c && c.amount === balance && c.expiresAt * 1000 > nowMs + 5 * 60_000
 }
+
+// ---- Payments entered by hand (Stage 7) ----
+
+export const MANUAL_METHODS: { value: ManualMethod; label: string }[] = [
+  { value: 'etransfer', label: 'Interac e-Transfer' },
+  { value: 'cash', label: 'Cash' },
+  { value: 'cheque', label: 'Cheque' },
+  { value: 'other', label: 'Other' },
+]
+
+export const METHOD_LABEL: Record<PaymentMethod, string> = {
+  card: 'Card', etransfer: 'e-Transfer', cash: 'Cash', cheque: 'Cheque', other: 'Other', credit: 'Account credit',
+}
+
+export class PaymentInputError extends Error {}
+
+export interface ManualPayment { amount: Cents; method: ManualMethod; date: string; notes?: string; requestId: string; sendReceipt: boolean }
+
+const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/
+
+/**
+ * Checks a payment typed in by an admin. requestId comes from the form, so pressing Save twice (or a retry after
+ * a dropped connection) records the payment only once.
+ */
+export function validateManualPayment(d: unknown, today: string): ManualPayment {
+  const r = (d ?? {}) as Record<string, unknown>
+  if (typeof r.requestId !== 'string' || !REQUEST_ID.test(r.requestId)) throw new PaymentInputError('Reload the page and try again.')
+  if (typeof r.amount !== 'number' || !Number.isSafeInteger(r.amount) || r.amount <= 0) throw new PaymentInputError('Enter an amount above $0.')
+  const amount = assertCents(r.amount)
+  if (amount > 10_000_000) throw new PaymentInputError('That amount looks too large. Check it and try again.')
+  if (!MANUAL_METHODS.some((m) => m.value === r.method)) throw new PaymentInputError('Pick how it was paid.')
+  if (typeof r.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.date) || Number.isNaN(Date.parse(r.date))) throw new PaymentInputError('Enter the date it was paid.')
+  if (r.date > today) throw new PaymentInputError('The payment date can\'t be in the future.')
+  if (r.date < '2020-01-01') throw new PaymentInputError('Check the payment date.')
+  const notes = typeof r.notes === 'string' ? r.notes.trim() : ''
+  if (notes.length > 300) throw new PaymentInputError('Keep the note under 300 characters.')
+  return { amount, method: r.method as ManualMethod, date: r.date, requestId: r.requestId, sendReceipt: r.sendReceipt === true, ...(notes ? { notes } : {}) }
+}
+
+/** How much account credit can go on an invoice: as much as is owing, up to what the customer has. */
+export const creditToApply = (balance: Cents, creditBalance: Cents) => Math.max(0, Math.min(balance, creditBalance))
+
+/** One line for the invoice history, e.g. "Paid $50.00 by e-Transfer". */
+export const paymentLogLine = (amount: Cents, method: PaymentMethod) =>
+  method === 'credit' ? `${formatCAD(amount)} of account credit used` : `Paid ${formatCAD(amount)} by ${METHOD_LABEL[method]}`

@@ -16,6 +16,7 @@ import { invoicePdf } from './pdf'
 import { processEmailQueue, queueInvoiceEmails } from './emails'
 import { RESEND_API_KEY } from './secrets'
 import { addPayLink } from './payLinks'
+import { applyPayment, creditToApply, paymentLogLine } from '../../shared/payments'
 
 const ID = /^[A-Za-z0-9_-]{1,120}$/
 const db = () => getFirestore()
@@ -219,11 +220,24 @@ export async function approveInvoice(invoiceId: string, actor: string) {
     }
     Object.assign(next, totalsFor(next))
     if (next.total < 0) throw new InvoiceError('The total can\'t be below $0.')
+    // Account credit (overpayments, goodwill) is used up first, as a payment from credit on the new invoice.
+    const credit = creditToApply(next.balance, profile?.creditBalance ?? 0)
+    if (credit) {
+      const r = applyPayment(next, credit, today)
+      // Still approved (issued, not emailed) when part is left owing; emailing it makes it partial.
+      Object.assign(next, { paid: r.paid, balance: r.balance, status: r.status === 'paid' ? 'paid' : 'approved' })
+      next.emailLog = [...(next.emailLog ?? []), { at: new Date().toISOString(), event: paymentLogLine(credit, 'credit'), by: actor }].slice(-50)
+      tx.create(db().doc(`payments/credit_${invoiceId}`), { invoiceId, customerId: inv.customerId, amount: credit, method: 'credit', date: today, recordedBy: actor, notes: 'Used when the invoice was issued', createdAt: FieldValue.serverTimestamp() })
+    }
     tx.set(counterRef, { next: seq + 1 })
     tx.set(ref, { ...strip(next), issuedAt: FieldValue.serverTimestamp() })
     for (const r of recSnaps) tx.update(r.ref, { status: 'invoiced', invoiceId })
-    if (inv.prepaidUsed && profile) tx.update(profileRef, { prepaidBalance: profile.prepaidBalance - inv.prepaidUsed })
-    audit({ actor, action: 'invoice.approve', target: ref.path, after: { number: next.number, total: next.total, prepaidUsed: next.prepaidUsed } }, tx)
+    const balances = {
+      ...(inv.prepaidUsed && profile ? { prepaidBalance: profile.prepaidBalance - inv.prepaidUsed } : {}),
+      ...(credit && profile ? { creditBalance: profile.creditBalance - credit } : {}),
+    }
+    if (Object.keys(balances).length) tx.update(profileRef, balances)
+    audit({ actor, action: 'invoice.approve', target: ref.path, after: { number: next.number, total: next.total, prepaidUsed: next.prepaidUsed, creditUsed: credit } }, tx)
     return { next, s }
   })
   if (!issued) return { invoiceId, status: 'already-issued' as const }
@@ -391,7 +405,7 @@ export const createCreditNote = onCall(opts, async (req) => {
     }
     tx.set(counterRef, { next: seq + 1 })
     tx.create(noteRef, note)
-    tx.update(ref, { creditNoteTotal: (inv.creditNoteTotal ?? 0) + note.amount, balance: inv.balance - note.amount })
+    tx.update(ref, { creditNoteTotal: (inv.creditNoteTotal ?? 0) + note.amount, balance: inv.balance - note.amount, ...(inv.balance - note.amount === 0 ? { status: 'paid' } : {}) })
     audit({ actor: admin, action: 'creditNote.create', target: noteRef.path, after: note, reason }, tx)
     return note.number
   })

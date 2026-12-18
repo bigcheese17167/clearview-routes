@@ -4,8 +4,9 @@ import { collection, doc, limit, onSnapshot, query, where } from 'firebase/fires
 import { getFunctions, httpsCallable } from 'firebase/functions'
 import { app, db } from './firebase'
 import type { WithId } from './data'
-import type { CreditNote, Invoice, InvoiceLine, Payment } from '../../shared/billingTypes'
+import type { CreditNote, Invoice, InvoiceLine, ManualMethod, Payment } from '../../shared/billingTypes'
 import { FUNCTIONS_REGION } from '../../shared/billingSettings'
+import { OPEN_STATUSES } from '../../shared/reminders'
 
 const functions = getFunctions(app, FUNCTIONS_REGION)
 
@@ -34,6 +35,18 @@ export function useInvoice(id: string) {
   const [error, setError] = useState('')
   useEffect(() => onSnapshot(doc(db, 'invoices', id), (s) => setData(s.exists() ? { id: s.id, ...(s.data() as Invoice) } : null), (e) => setError(e.message)), [id])
   return { invoice: data, error }
+}
+
+/** Every issued invoice that may still be owing (no limit: paid and void ones are left out, so the list stays small). */
+export function useOpenInvoices(enabled = true) {
+  const [items, setItems] = useState<WithId<Invoice>[] | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!enabled) return
+    return onSnapshot(query(collection(db, 'invoices'), where('status', 'in', OPEN_STATUSES)),
+      (s) => setItems(s.docs.map((d) => ({ id: d.id, ...(d.data() as Invoice) })).filter((i) => i.balance > 0)), (e) => setError(e.message))
+  }, [enabled])
+  return { items, error }
 }
 
 export function useCreditNotes(invoiceId: string) {
@@ -89,6 +102,13 @@ export function describeEmailRun(r: EmailRun): { message: string; problem: strin
 export const voidInvoice = fn<{ invoiceId: string; reason: string; releaseVisits: boolean }, { ok: boolean }>('voidInvoice')
 export const createCreditNote = fn<{ invoiceId: string; amount: number; reason: string }, { number: string }>('createCreditNote')
 export const duplicateInvoice = fn<{ invoiceId: string }, { invoiceId: string }>('duplicateInvoice')
+export const recordPayment = fn<{ invoiceId: string; amount: number; method: ManualMethod; date: string; notes?: string; requestId: string; sendReceipt: boolean }, { status: 'recorded' | 'duplicate'; balance: number; toCredit: number }>('recordPayment')
+export const undoPayment = fn<{ paymentId: string; reason: string }, { balance: number }>('undoPayment')
+export const applyCredit = fn<{ invoiceId: string }, { amount: number; balance: number }>('applyCredit')
+export const changeAccountCredit = fn<{ customerId: string; amount: number; reason: string; requestId: string }, { creditBalance: number }>('changeAccountCredit')
+export const sendPaymentReminder = fn<{ invoiceId: string }, { ok: boolean }>('sendPaymentReminder')
+/** A fresh id for one press of a Save button, so a retry never records it twice. */
+export const requestId = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '')
 const getPdf = fn<{ invoiceId: string }, { filename: string; base64: string }>('getInvoicePdf')
 
 /** Opens the PDF in a new tab (falls back to a download if pop-ups are blocked). */
