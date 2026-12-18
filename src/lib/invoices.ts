@@ -130,3 +130,19 @@ export async function openInvoicePdf(invoiceId: string) {
 export const STATUS_LABEL: Record<Invoice['status'], string> = {
   draft: 'Draft', approved: 'Issued, not emailed', sent: 'Sent', partial: 'Partly paid', paid: 'Paid', overdue: 'Overdue', void: 'Void',
 }
+
+/** Invoices and payments of one customer, for their page. Equality queries only, so no extra index is needed. */
+export function useCustomerAccount(customerId: string) {
+  const [invoices, setInvoices] = useState<WithId<Invoice>[] | null>(null)
+  const [payments, setPayments] = useState<WithId<Payment>[] | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const byCustomer = (c: string) => query(collection(db, c), where('customerId', '==', customerId))
+    const a = onSnapshot(byCustomer('invoices'), (s) => setInvoices(s.docs.map((d) => ({ id: d.id, ...(d.data() as Invoice) }))
+      .sort((x, y) => (y.issueDate ?? '9999').localeCompare(x.issueDate ?? '9999') || (y.number ?? '').localeCompare(x.number ?? ''))), (e) => setError(e.message))
+    const b = onSnapshot(byCustomer('payments'), (s) => setPayments(s.docs.map((d) => ({ id: d.id, ...(d.data() as Payment) }))
+      .sort((x, y) => y.date.localeCompare(x.date))), (e) => setError(e.message))
+    return () => { a(); b() }
+  }, [customerId])
+  return { invoices, payments, error }
+}

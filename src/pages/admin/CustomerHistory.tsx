@@ -8,6 +8,7 @@ import { NotesList } from '../../notes'
 import { dayLabel, scheduleLabel, shortAddress } from '../../lib/format'
 import { StatusTag } from '../../status'
 import { CustomerBilling } from './billing/CustomerBilling'
+import { CustomerAccount } from './billing/CustomerAccount'
 
 export default function CustomerHistory() {
   const { id = '' } = useParams()
@@ -36,6 +37,7 @@ export default function CustomerHistory() {
       </div>
       {error && <p className="error">{error}</p>}
       {c && <CustomerBilling customer={c} />}
+      {c && <CustomerAccount customerId={c.id} />}
       <h2>Service history</h2>
       {jobs && (
         <p className="muted">{done.length} completed visit{done.length === 1 ? '' : 's'}{avg ? ` · average ${avg} min` : ''}</p>

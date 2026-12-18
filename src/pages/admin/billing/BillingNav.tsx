@@ -4,9 +4,11 @@ import { NavLink } from 'react-router-dom'
 export function BillingNav() {
   return (
     <nav className="subnav" aria-label="Invoicing and payments">
+      <NavLink to="/billing/overview">Overview</NavLink>
       <NavLink to="/billing/invoices">Invoices</NavLink>
       <NavLink to="/billing/outstanding">Outstanding</NavLink>
       <NavLink to="/billing/records">Visits to bill</NavLink>
+      <NavLink to="/billing/reports">Reports</NavLink>
       <NavLink to="/billing/services">Services &amp; prices</NavLink>
       <NavLink to="/billing/settings">Settings</NavLink>
     </nav>
