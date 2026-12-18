@@ -15,6 +15,8 @@ import ServiceRecords from './pages/admin/billing/ServiceRecords'
 import Invoices from './pages/admin/billing/Invoices'
 import InvoiceDetail from './pages/admin/billing/InvoiceDetail'
 import Outstanding from './pages/admin/billing/Outstanding'
+import Overview from './pages/admin/billing/Overview'
+import Reports from './pages/admin/billing/Reports'
 import CrewCustomers from './pages/crew/CrewCustomers'
 import CrewCustomer from './pages/crew/CrewCustomer'
 
@@ -34,13 +36,15 @@ export default function App() {
           <Route path="/routes" element={<DayRoute />} />
           <Route path="/customers/:id" element={<CustomerHistory />} />
           <Route path="/my-route" element={<EmployeeHome />} />
-          <Route path="/billing" element={<Navigate to="/billing/invoices" replace />} />
+          <Route path="/billing" element={<Navigate to="/billing/overview" replace />} />
           <Route path="/billing/services" element={<Services />} />
           <Route path="/billing/settings" element={<BillingSettings />} />
           <Route path="/billing/records" element={<ServiceRecords />} />
           <Route path="/billing/invoices" element={<Invoices />} />
           <Route path="/billing/invoices/:id" element={<InvoiceDetail />} />
           <Route path="/billing/outstanding" element={<Outstanding />} />
+          <Route path="/billing/overview" element={<Overview />} />
+          <Route path="/billing/reports" element={<Reports />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       ) : (
