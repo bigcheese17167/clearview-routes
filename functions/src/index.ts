@@ -14,3 +14,4 @@ export {
   getInvoicePdf, monthlyDrafts, refreshInvoiceDraft, updateInvoiceDraft, voidInvoice,
 } from './invoices'
 export { dailyEmails, resendWebhook, sendInvoiceEmails } from './emails'
+export { getPublicInvoice, getPublicInvoicePdf, startInvoicePayment, stripeWebhook } from './payments'

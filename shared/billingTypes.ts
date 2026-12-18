@@ -137,6 +137,13 @@ export interface Invoice {
   duplicateOf?: string
   email?: InvoiceEmail
   emailLog?: EmailLogEntry[] // newest last, at most 50
+  /**
+   * Secret part of the customer's page link (/i/<token>), made when the invoice is issued. invoiceLinks/{sha256 of it}
+   * points back here. Only admins and the server can read it.
+   */
+  payToken?: string
+  /** The latest Stripe checkout page opened from the customer's page, reused while it's still valid. */
+  checkout?: { sessionId: string; url: string; amount: Cents; expiresAt: number }
 }
 
 /** creditNotes/{id}: money taken off an issued invoice. The invoice itself never changes otherwise. */
@@ -168,7 +175,9 @@ export interface Payment {
   method: PaymentMethod
   date: string
   notes?: string
-  stripe?: { checkoutSessionId?: string; paymentIntentId?: string; chargeId?: string; fee?: Cents; net?: Cents; disputed?: boolean }
+  stripe?: { checkoutSessionId?: string; paymentIntentId?: string; chargeId?: string; fee?: Cents; net?: Cents; disputed?: boolean; test?: boolean }
+  /** Part of the amount that went on (or, for a refund, came off) the customer's account credit instead of the invoice. */
+  toCredit?: Cents
   recordedBy: string // admin email, or "stripe"
 }
 
@@ -196,4 +205,6 @@ export interface BillingSettings {
   dailyEmailLimit: number // Resend's free plan allows 100 a day; the rest wait for the next morning
   invoiceEmailSubject: string
   invoiceEmailMessage: string
+  // Customer page and card payments (Stage 6)
+  appUrl: string // where the app is hosted; invoice links point here
 }

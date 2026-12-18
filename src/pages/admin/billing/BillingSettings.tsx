@@ -81,6 +81,8 @@ export default function BillingSettings() {
           </div>
           <label className="check"><input type="checkbox" {...check('etransferAutoDeposit')} /> E-Transfers are auto-deposited (no security question)</label>
           <label className="check"><input type="checkbox" {...check('cardPaymentsEnabled')} /> Offer online card payment on every invoice</label>
+          <p className="muted small">Card payments run through Stripe and are in test mode for now: only Stripe's test cards work and no real money moves. The pay link appears in invoice emails and PDFs once Stripe is set up.</p>
+          <Field label="App address (used in invoice links)"><input className="input" type="url" {...text('appUrl')} /></Field>
         </fieldset>
 
         <fieldset>
