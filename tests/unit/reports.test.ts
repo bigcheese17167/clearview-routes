@@ -67,7 +67,7 @@ describe('payments received', () => {
     expect(s.fees).toBe(358)
     expect(s.cardReceived).toBe(11300)
     expect(s.cardNet).toBe(10942)
-    expect(s.byMethod).toEqual({ card: 10000, cash: 5000 })
+    expect(s.byMethod).toEqual({ card: 11300, cash: 5000 })
     expect(s.creditUsed).toBe(3000)
     expect(s.testLeftOut).toEqual({ count: 1, amount: 9999 })
   })

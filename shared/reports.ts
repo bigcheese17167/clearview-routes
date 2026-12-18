@@ -56,7 +56,7 @@ export interface Summary {
   fees: Cents // Stripe processing fees
   cardReceived: Cents
   cardNet: Cents // card payments after Stripe's fees
-  byMethod: Partial<Record<PaymentMethod, Cents>> // money received by method, refunds taken off
+  byMethod: Partial<Record<PaymentMethod, Cents>> // money received (gross) by method
   creditUsed: Cents // account credit used on invoices (not money received)
   testLeftOut: { count: number; amount: Cents }
 }
@@ -77,7 +77,7 @@ export function summarize(invoices: WithIdOpt<Invoice>[], payments: Payment[], n
   const card = real.filter((p) => p.method === 'card' && p.amount > 0)
   const fees = sum(card.map((p) => p.stripe?.fee ?? 0))
   const byMethod: Summary['byMethod'] = {}
-  for (const p of real) byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amount
+  for (const p of real.filter((x) => x.amount > 0)) byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amount
   const tests = pays.filter((p) => paymentKind(p) === 'test')
   const revenue = sum(inv.map(invoiceRevenue))
   const hstCharged = sum(inv.map((i) => i.hstAmount))
