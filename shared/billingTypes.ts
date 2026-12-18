@@ -68,6 +68,7 @@ export interface ServiceRecord {
   corrected?: boolean // an admin changed it by hand (see auditLog)
 }
 
+/** approved = issued (numbered, PDF made, locked) but not emailed yet; emailing arrives in Stage 5. */
 export type InvoiceStatus = 'draft' | 'approved' | 'sent' | 'partial' | 'paid' | 'overdue' | 'void'
 
 export interface InvoiceLine {
@@ -78,6 +79,8 @@ export interface InvoiceLine {
   unitPrice: Cents
   tax: TaxTreatment
   serviceRecordId?: string
+  /** Added by hand on the review screen (kept when the draft is rebuilt). Lines without it come from visits and the arrangement. */
+  manual?: boolean
 }
 
 /** invoices/{invoiceId}. Locked once issued: corrections are voids or credit notes. Written by the server. */
@@ -103,6 +106,38 @@ export interface Invoice {
   runId?: string // billingRuns/{yyyy-mm} that drafted it
   pdfPath?: string
   replacesInvoiceId?: string
+  /** How it was made: by the month-end run, by hand (one-time / side jobs), or as a copy of another invoice. */
+  source: 'monthly' | 'one-time' | 'duplicate'
+  /** serviceRecords/{jobId} on this invoice. While it's a draft they're reserved (invoiceId set, still unbilled). */
+  recordIds: string[]
+  discountTotal: Cents
+  prepaidUsed: Cents // taken off the customer's prepaid balance when issued
+  creditNoteTotal: Cents // credit notes issued against it
+  note?: string // printed on the invoice
+  issuedBy?: string
+  voidReason?: string
+  duplicateOf?: string
+}
+
+/** creditNotes/{id}: money taken off an issued invoice. The invoice itself never changes otherwise. */
+export interface CreditNote {
+  number: string // CN-2027-0001
+  invoiceId: string
+  invoiceNumber: string
+  customerId: string
+  date: string
+  amount: Cents // including HST
+  hstAmount: Cents // the HST part of amount
+  reason: string
+  createdBy: string
+}
+
+/** billingRuns/{yyyy-mm}: one month-end run. done maps customerId -> draft invoice id, so a rerun skips them. */
+export interface BillingRun {
+  period: { from: string; to: string }
+  done: Record<string, string>
+  lastRunAt?: unknown
+  lastRunBy?: string
 }
 
 /** payments/{paymentId}. Written by the server only (manual entries go through a server function). */
@@ -133,5 +168,6 @@ export interface BillingSettings {
   autoSendMonthly: boolean // off: you approve every month-end send
   autoReminders: boolean
   autoServiceRecords: boolean // master switch for creating records from completed jobs
+  autoMonthlyDrafts: boolean // build draft invoices automatically at 6 a.m. on the 1st
   holdOverdueAutomatically: boolean
 }

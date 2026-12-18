@@ -9,6 +9,7 @@ import type { BillingProfile, Service, ServiceRecord } from '../../shared/billin
 import { applyCorrection, CorrectionError, extraFromNote, newRecord, serviceIdFor, statusFor, withNewExtras, type JobForBilling, type NoteForBilling } from '../../shared/serviceRecords'
 import { requireAdmin } from './auth'
 import { audit } from './audit'
+import { rebuildDraft } from './invoices'
 
 const OPEN = new Set(['needs-price', 'unbilled'])
 const ID = /^[A-Za-z0-9_-]{1,120}$/
@@ -23,6 +24,14 @@ async function autoRecordsOn() {
  * so retries and out-of-order events can't create duplicates or lose an undo.
  */
 export async function syncServiceRecord(jobId: string) {
+  const result = await syncRecord(jobId)
+  // A visit that was on a draft invoice and got cancelled comes off that draft.
+  const rec = (await getFirestore().doc(`serviceRecords/${jobId}`).get()).data() as ServiceRecord | undefined
+  if (result === 'cancelled' && rec?.invoiceId) await rebuildDraft(rec.invoiceId)
+  return result
+}
+
+async function syncRecord(jobId: string) {
   const db = getFirestore()
   const enabled = await autoRecordsOn()
   const jobRef = db.doc(`jobs/${jobId}`)
@@ -86,8 +95,10 @@ export async function addExtraFromNote(noteId: string) {
     const after = withNewExtras(rec, [extraFromNote(noteId, note, rec.tax)])
     if (!after) return 'unchanged'
     tx.set(recRef, after)
-    return 'added'
+    return rec.invoiceId ? `added:${rec.invoiceId}` : 'added'
   })
+  // New unpriced extra work on a visit that's on a draft: the visit comes off the draft until it's priced.
+  if (result.startsWith('added:')) { await rebuildDraft(result.slice(6)); return 'added' }
   return result === 'no-record' ? syncServiceRecord(note.jobId) : result
 }
 
@@ -113,7 +124,7 @@ export const correctServiceRecord = onCall({ region: FUNCTIONS_REGION }, async (
   const db = getFirestore()
   const serviceIds = new Set((await db.collection('services').select().get()).docs.map((d) => d.id))
   const ref = db.doc(`serviceRecords/${jobId}`)
-  await db.runTransaction(async (tx) => {
+  const draftId = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref)
     if (!snap.exists) throw new HttpsError('not-found', 'That visit has no service record.')
     const before = snap.data() as ServiceRecord
@@ -126,6 +137,9 @@ export const correctServiceRecord = onCall({ region: FUNCTIONS_REGION }, async (
     }
     tx.set(ref, after)
     audit({ actor: admin, action: 'serviceRecord.correct', target: ref.path, before, after, reason: (correction as { reason?: string }).reason }, tx)
+    return after.invoiceId
   })
+  // The visit is on a draft invoice: bring that draft up to date (or take the visit off it if it no longer bills).
+  if (draftId) await rebuildDraft(draftId)
   return { ok: true }
 })

@@ -227,3 +227,12 @@ fieldset { border: 1px solid var(--surface-2); border-radius: var(--radius); pad
 legend { font-weight: 600; color: var(--green); padding: 0 0.35rem; }
 .settings-form { max-width: 640px; }
 @media (max-width: 600px) { .facts { grid-template-columns: 1fr; } .facts dd { margin-bottom: 0.4rem; } }
+
+/* Invoices */
+.invoice-lines { width: 100%; border-collapse: collapse; margin: 1rem 0 0.5rem; font-size: 0.95rem; }
+.invoice-lines th { text-align: left; color: var(--green); font-weight: 600; background: #eef5e8; padding: 0.45rem 0.5rem; }
+.invoice-lines td { border-bottom: 1px solid var(--surface-2); padding: 0.45rem 0.5rem; vertical-align: top; }
+.invoice-lines .num { text-align: right; white-space: nowrap; }
+.facts.totals { margin-left: auto; width: max-content; min-width: 240px; }
+.facts.totals dd { text-align: right; }
+@media (max-width: 600px) { .invoice-lines th:first-child, .invoice-lines td:first-child { display: none; } }

@@ -81,6 +81,7 @@ export default function BillingSettings() {
         <fieldset>
           <legend>Visits to bill</legend>
           <label className="check"><input type="checkbox" {...check('autoServiceRecords')} /> Record a charge automatically when a crew completes a job</label>
+          <label className="check"><input type="checkbox" {...check('autoMonthlyDrafts')} /> Build last month's draft invoices automatically at 6 a.m. on the 1st (you still review and approve them)</label>
           <p className="muted small">Uses the customer's own price, or the service's default. Side jobs and extra work wait on the Visits to bill page for you to price.</p>
         </fieldset>
 
