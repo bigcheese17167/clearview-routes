@@ -53,6 +53,27 @@ jobs:
           npx firebase deploy --only hosting,firestore --project "$PROJECT" --non-interactive
       # Server functions need the Firebase Blaze plan. Turn this on by setting the repository
       # variable DEPLOY_FUNCTIONS to true (Settings > Secrets and variables > Actions > Variables).
+      # Email keys: copied from the GitHub repository secrets RESEND_API_KEY and RESEND_WEBHOOK_SECRET into
+      # Google Secret Manager, only when they changed. Until they're added, a "not-set" placeholder is stored so
+      # the deploy still works; invoices then wait in the email queue. A real key is never replaced by the placeholder.
+      - name: Store email keys
+        if: env.HAS_SECRETS == 'true' && vars.DEPLOY_FUNCTIONS == 'true'
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PROJECT: clearview-routes
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
+        run: |
+          echo "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          for NAME in RESEND_API_KEY RESEND_WEBHOOK_SECRET; do
+            WANT="${!NAME:-not-set}"
+            if HAVE="$(npx firebase functions:secrets:access "$NAME" --project "$PROJECT" 2>/dev/null)"; then HAVE="$(printf '%s' "$HAVE" | tail -n 1)"; else HAVE=""; fi
+            if [ "$HAVE" = "$WANT" ]; then echo "$NAME unchanged"; continue; fi
+            if [ "$WANT" = "not-set" ] && [ -n "$HAVE" ]; then echo "$NAME kept"; continue; fi
+            printf '%s' "$WANT" | npx firebase functions:secrets:set "$NAME" --data-file - --project "$PROJECT" --non-interactive
+            echo "$NAME stored"
+          done
       - name: Deploy server functions
         if: env.HAS_SECRETS == 'true' && vars.DEPLOY_FUNCTIONS == 'true'
         env:

@@ -68,7 +68,7 @@ export interface ServiceRecord {
   corrected?: boolean // an admin changed it by hand (see auditLog)
 }
 
-/** approved = issued (numbered, PDF made, locked) but not emailed yet; emailing arrives in Stage 5. */
+/** approved = issued (numbered, PDF made, locked) but not emailed yet; sent = emailed to the customer. */
 export type InvoiceStatus = 'draft' | 'approved' | 'sent' | 'partial' | 'paid' | 'overdue' | 'void'
 
 export interface InvoiceLine {
@@ -82,6 +82,24 @@ export interface InvoiceLine {
   /** Added by hand on the review screen (kept when the draft is rebuilt). Lines without it come from visits and the arrangement. */
   manual?: boolean
 }
+
+export type EmailState = 'queued' | 'sending' | 'sent' | 'delayed' | 'delivered' | 'bounced' | 'complained' | 'failed'
+
+/** The latest email of an invoice. Delivery reports from Resend move it forward (sent -> delivered or bounced). */
+export interface InvoiceEmail {
+  state: EmailState
+  to: string[] // where it actually went (the business's own address in test mode)
+  intended?: string[] // the customer's addresses, when test mode redirected it
+  test?: boolean
+  messageId?: string // Resend's email id
+  attempt: number // 1 for the first send, 2 for the first Send again...
+  error?: string
+  queuedAt?: string // ISO times
+  sentAt?: string
+}
+
+/** One line of an invoice's email history. */
+export interface EmailLogEntry { at: string; event: string; to?: string[]; detail?: string; messageId?: string; by?: string }
 
 /** invoices/{invoiceId}. Locked once issued: corrections are voids or credit notes. Written by the server. */
 export interface Invoice {
@@ -117,6 +135,8 @@ export interface Invoice {
   issuedBy?: string
   voidReason?: string
   duplicateOf?: string
+  email?: InvoiceEmail
+  emailLog?: EmailLogEntry[] // newest last, at most 50
 }
 
 /** creditNotes/{id}: money taken off an issued invoice. The invoice itself never changes otherwise. */
@@ -170,4 +190,10 @@ export interface BillingSettings {
   autoServiceRecords: boolean // master switch for creating records from completed jobs
   autoMonthlyDrafts: boolean // build draft invoices automatically at 6 a.m. on the 1st
   holdOverdueAutomatically: boolean
+  // Email (Stage 5)
+  fromEmail: string // must be on the domain verified in Resend
+  emailTestMode: boolean // on: every email goes to the business's own address instead of the customer
+  dailyEmailLimit: number // Resend's free plan allows 100 a day; the rest wait for the next morning
+  invoiceEmailSubject: string
+  invoiceEmailMessage: string
 }

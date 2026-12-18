@@ -1,4 +1,5 @@
 import type { BillingSettings } from './billingTypes'
+import { DEFAULT_INVOICE_MESSAGE, DEFAULT_INVOICE_SUBJECT } from './emails'
 
 /** Starting values for settings/billing, from what Liam gave us. Editable on the Billing settings page. */
 export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
@@ -17,6 +18,11 @@ export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
   autoServiceRecords: false,
   autoMonthlyDrafts: false,
   holdOverdueAutomatically: false,
+  fromEmail: 'billing@clearviewlawns.ca',
+  emailTestMode: true,
+  dailyEmailLimit: 90,
+  invoiceEmailSubject: DEFAULT_INVOICE_SUBJECT,
+  invoiceEmailMessage: DEFAULT_INVOICE_MESSAGE,
 }
 
 /** HST is charged only once a registration number is saved. */

@@ -13,3 +13,4 @@ export {
   approveInvoices, buildMonthlyDrafts, createCreditNote, createInvoiceDraft, deleteInvoiceDraft, duplicateInvoice,
   getInvoicePdf, monthlyDrafts, refreshInvoiceDraft, updateInvoiceDraft, voidInvoice,
 } from './invoices'
+export { dailyEmails, resendWebhook, sendInvoiceEmails } from './emails'

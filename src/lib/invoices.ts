@@ -62,7 +62,23 @@ export const createInvoiceDraft = fn<{ customerId: string; type: 'month' | 'one-
 export const updateInvoiceDraft = fn<{ invoiceId: string; manualLines: InvoiceLine[]; discounts: Invoice['discounts']; removeRecordIds: string[]; note?: string }, { ok: boolean }>('updateInvoiceDraft')
 export const refreshInvoiceDraft = fn<{ invoiceId: string }, { ok: boolean }>('refreshInvoiceDraft')
 export const deleteInvoiceDraft = fn<{ invoiceId: string }, { ok: boolean }>('deleteInvoiceDraft')
-export const approveInvoices = fn<{ invoiceIds: string[] }, { results: { invoiceId: string; status: 'approved' | 'already-issued' | 'error'; number?: string; message?: string }[] }>('approveInvoices')
+export type EmailRun = { results: { invoiceId: string; status: 'queued' | 'already-queued' | 'already-sent' | 'error'; message?: string }[]; sent: number; failed: number; waiting: number; notSetUp: boolean }
+export const approveInvoices = fn<{ invoiceIds: string[]; send?: boolean }, { results: { invoiceId: string; status: 'approved' | 'already-issued' | 'error'; number?: string; message?: string }[]; emails?: EmailRun }>('approveInvoices')
+export const sendInvoiceEmails = fn<{ invoiceIds: string[]; again?: boolean }, EmailRun>('sendInvoiceEmails')
+
+/** One plain sentence about what happened to the emails, plus any problems. */
+export function describeEmailRun(r: EmailRun): { message: string; problem: string } {
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+  const parts: string[] = []
+  if (r.sent) parts.push(`${plural(r.sent, 'email')} sent.`)
+  if (r.notSetUp && r.waiting) parts.push(`${plural(r.waiting, 'email')} waiting: email sending isn't set up yet (the Resend key is missing). They go out once it is.`)
+  else if (r.waiting) parts.push(`${plural(r.waiting, 'email')} over today's limit will go out at 8 a.m. tomorrow.`)
+  const already = r.results.filter((x) => x.status === 'already-sent').length
+  if (already) parts.push(`${plural(already, 'invoice')} had already been emailed (use Send again on the invoice to resend).`)
+  const errors = r.results.filter((x) => x.status === 'error').map((x) => x.message)
+  if (r.failed) errors.push(`${plural(r.failed, 'email')} couldn't be sent; open the invoice to see why and press Send again.`)
+  return { message: parts.join(' ') || 'Nothing new to send.', problem: errors.join(' ') }
+}
 export const voidInvoice = fn<{ invoiceId: string; reason: string; releaseVisits: boolean }, { ok: boolean }>('voidInvoice')
 export const createCreditNote = fn<{ invoiceId: string; amount: number; reason: string }, { number: string }>('createCreditNote')
 export const duplicateInvoice = fn<{ invoiceId: string }, { invoiceId: string }>('duplicateInvoice')

@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Field, Modal, Page } from '../../../components'
 import {
-  approveInvoices, createCreditNote, deleteInvoiceDraft, duplicateInvoice, openInvoicePdf, refreshInvoiceDraft, STATUS_LABEL,
-  updateInvoiceDraft, useCreditNotes, useInvoice, voidInvoice,
+  approveInvoices, createCreditNote, deleteInvoiceDraft, describeEmailRun, duplicateInvoice, openInvoicePdf, refreshInvoiceDraft, sendInvoiceEmails,
+  STATUS_LABEL, updateInvoiceDraft, useCreditNotes, useInvoice, voidInvoice,
 } from '../../../lib/invoices'
+import { EMAIL_STATE_LABEL, emailProblem } from '../../../../shared/emails'
 import type { WithId } from '../../../lib/data'
 import type { Invoice, InvoiceLine } from '../../../../shared/billingTypes'
 import { formatLongDate, formatShortDate } from '../../../../shared/dates'
@@ -33,12 +34,23 @@ export default function InvoiceDetail() {
   const draft = inv.status === 'draft'
   const issued = !draft && inv.status !== 'void'
 
-  const approve = () => {
-    if (!window.confirm(`Approve this invoice for ${formatCAD(inv.total)}? It gets an invoice number and can no longer be edited.`)) return
+  const approve = (send: boolean) => {
+    if (!window.confirm(`Approve this invoice for ${formatCAD(inv.total)}${send ? ' and email it' : ''}? It gets an invoice number and can no longer be edited.`)) return
     void act(async () => {
-      const r = (await approveInvoices({ invoiceIds: [inv.id] })).results[0]
+      const res = await approveInvoices({ invoiceIds: [inv.id], send })
+      const r = res.results[0]
       if (r.status === 'error') throw new Error(r.message)
-      return `Approved as ${r.number ?? inv.number}.`
+      const d = res.emails ? describeEmailRun(res.emails) : null
+      if (d?.problem) setProblem(d.problem)
+      return `Approved as ${r.number ?? inv.number}.${d ? ` ${d.message}` : ''}`
+    })
+  }
+  const email = (again: boolean) => {
+    if (again && !window.confirm(`Email ${inv.number} again to ${inv.billTo.emails.join(', ')}?`)) return
+    void act(async () => {
+      const d = describeEmailRun(await sendInvoiceEmails({ invoiceIds: [inv.id], again }))
+      if (d.problem) setProblem(d.problem)
+      return d.message
     })
   }
   const remove = () => {
@@ -65,7 +77,7 @@ export default function InvoiceDetail() {
           <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => void act(() => openInvoicePdf(inv.id))}>{draft ? 'Preview PDF' : 'PDF'}</button>
         </div>
         {inv.status === 'void' && <p className="notice">Void: {inv.voidReason}</p>}
-        {draft && !inv.billTo.emails.length && <p className="notice">No billing email on file for this customer. Add one on their customer page before emailing goes live.</p>}
+        {!inv.billTo.emails.length && inv.status !== 'void' && <p className="notice">No billing email on file for this customer. Add one on their customer page{draft ? '' : ', then copy this invoice to a new draft'} to email it.</p>}
         <dl className="facts">
           <dt>Bill to</dt><dd>{inv.billTo.name}{inv.billTo.address ? `, ${inv.billTo.address}` : ''}{inv.billTo.emails.length ? ` · ${inv.billTo.emails.join(', ')}` : ''}</dd>
           <dt>Service address</dt><dd>{inv.serviceAddress || '-'}</dd>
@@ -104,21 +116,54 @@ export default function InvoiceDetail() {
             <button className="btn btn-ghost" disabled={busy} onClick={remove}>Delete draft</button>
             <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => void act(async () => { await refreshInvoiceDraft({ invoiceId: inv.id }); return 'Refreshed with the latest visits and prices.' })}>Refresh</button>
             <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => setModal('edit')}>Edit</button>
-            <button className="btn btn-primary" disabled={busy} onClick={approve}>Approve</button>
+            <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => approve(false)}>Approve</button>
+            <button className="btn btn-primary" disabled={busy} onClick={() => approve(true)}>Approve and email</button>
           </>}
           {issued && <>
+            {inv.billTo.emails.length > 0 && inv.email?.state !== 'queued' && !(inv.email?.state === 'sending' && !stuck(inv.email.sentAt)) && (
+              !inv.email || inv.email.state === 'failed'
+                ? <button className="btn btn-primary" disabled={busy} onClick={() => email(false)}>Email to customer</button>
+                : <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => email(true)}>Send again</button>
+            )}
             {inv.paid === 0 && <button className="btn btn-ghost" disabled={busy} onClick={() => setModal('void')}>Void</button>}
             {inv.balance > 0 && <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => setModal('credit')}>Credit note</button>}
           </>}
           {!draft && <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => void act(async () => { const r = await duplicateInvoice({ invoiceId: inv.id }); navigate(`/billing/invoices/${r.invoiceId}`) })}>Copy to new draft</button>}
         </div>
       </section>
+      {inv.email && <EmailStatus invoice={inv} />}
       {modal === 'edit' && <EditDraft invoice={inv} onClose={() => setModal(null)} />}
       {modal === 'void' && <VoidForm invoice={inv} onClose={() => setModal(null)} />}
       {modal === 'credit' && <CreditForm invoice={inv} onClose={() => setModal(null)} />}
     </Page>
   )
 }
+
+function EmailStatus({ invoice }: { invoice: WithId<Invoice> }) {
+  const e = invoice.email!
+  const log = [...(invoice.emailLog ?? [])].reverse()
+  return (
+    <section className="card">
+      <h3>Email</h3>
+      <p className={emailProblem(e) ? 'error' : 'muted'}>
+        {EMAIL_STATE_LABEL[e.state]}{e.error && emailProblem(e) ? `: ${e.error}` : ''}
+        {e.to.length > 0 && ` · to ${e.to.join(', ')}`}
+        {e.test && ` (test mode, for ${(e.intended ?? []).join(', ')})`}
+      </p>
+      {emailProblem(e) && <p className="muted small">Check the customer's email address on their Billing card, then press Send again.</p>}
+      {log.length > 0 && (
+        <ul className="muted small" style={{ paddingLeft: '1.2rem' }}>
+          {log.map((l, i) => (
+            <li key={i}>{new Date(l.at).toLocaleString('en-CA', { timeZone: 'America/Toronto', dateStyle: 'medium', timeStyle: 'short' })}: {l.event}{l.to?.length ? ` (${l.to.join(', ')})` : ''}{l.detail ? `: ${l.detail}` : ''}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/** A send that still says "sending" after 10 minutes probably crashed, so Send again is offered. */
+const stuck = (sentAt?: string) => !sentAt || Date.parse(sentAt) < Date.now() - 10 * 60_000
 
 const Pair = ({ k, v }: { k: string; v: string }) => <><dt>{k}</dt><dd>{v}</dd></>
 
