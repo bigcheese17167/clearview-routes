@@ -11,6 +11,10 @@ import { useDayNotes, addJob, buildRouteFromSchedule, rainDelay, durationMin, re
 import type { Customer, Job, JobKind, JobNote } from '../../lib/types'
 import { NotesList } from '../../notes'
 import { StatusTag } from '../../status'
+import { useBillingSettings } from '../../lib/billing'
+import { useOpenInvoices } from '../../lib/invoices'
+import { isPastDue } from '../../../shared/reminders'
+import { todayInToronto } from '../../../shared/dates'
 
 export default function DayRoute() {
   const [params, setParams] = useSearchParams()
@@ -28,6 +32,12 @@ export default function DayRoute() {
   const [adding, setAdding] = useState(false)
   const [raining, setRaining] = useState(false)
   const [localOrder, setLocalOrder] = useState<string[] | null>(null)
+  const { settings: billing } = useBillingSettings()
+  const { items: open } = useOpenInvoices(!!billing?.showOverdueOnRoutes)
+  const overdue = useMemo(() => {
+    const t = todayInToronto()
+    return new Set(billing?.showOverdueOnRoutes ? (open ?? []).filter((i) => isPastDue(i, t)).map((i) => i.customerId) : [])
+  }, [open, billing?.showOverdueOnRoutes])
 
   const ordered = useMemo(() => {
     if (!jobs) return []
@@ -94,7 +104,7 @@ export default function DayRoute() {
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={ordered.map((j) => j.id)} strategy={verticalListSortingStrategy}>
           <div className="list">
-            {ordered.map((j, i) => <JobRow key={j.id} j={j} n={i + 1} notes={notes.get(j.id)} />)}
+            {ordered.map((j, i) => <JobRow key={j.id} j={j} n={i + 1} notes={notes.get(j.id)} overdue={overdue.has(j.customerId)} />)}
           </div>
         </SortableContext>
       </DndContext>
@@ -108,7 +118,7 @@ export default function DayRoute() {
   )
 }
 
-function JobRow({ j, n, notes }: { j: WithId<Job>; n: number; notes?: WithId<JobNote>[] }) {
+function JobRow({ j, n, notes, overdue }: { j: WithId<Job>; n: number; notes?: WithId<JobNote>[]; overdue?: boolean }) {
   const locked = j.status !== 'scheduled'
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: j.id })
   const mins = durationMin(j)
@@ -131,6 +141,7 @@ function JobRow({ j, n, notes }: { j: WithId<Job>; n: number; notes?: WithId<Job
       </div>
       <div className="list-tags">
         {j.kind !== 'regular' && <span className="tag tag-alt">{j.kind === 'side-job' ? 'Side job' : 'One-time'}</span>}
+        {overdue && <span className="tag tag-warn">Overdue balance</span>}
         <StatusTag status={j.status} />
         {!locked && (
           <button className="link-btn danger" onClick={() => removeJob(j.id)} aria-label={`Remove ${j.customerName}`}>Remove</button>

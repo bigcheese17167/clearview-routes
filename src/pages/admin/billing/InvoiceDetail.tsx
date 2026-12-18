@@ -2,13 +2,18 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Field, Modal, Page } from '../../../components'
 import {
-  approveInvoices, createCreditNote, deleteInvoiceDraft, describeEmailRun, duplicateInvoice, openInvoicePdf, refreshInvoiceDraft, sendInvoiceEmails,
-  STATUS_LABEL, updateInvoiceDraft, useCreditNotes, useInvoice, usePayments, voidInvoice,
+  applyCredit, approveInvoices, createCreditNote, deleteInvoiceDraft, describeEmailRun, duplicateInvoice, openInvoicePdf, refreshInvoiceDraft, sendInvoiceEmails,
+  sendPaymentReminder, STATUS_LABEL, updateInvoiceDraft, useCreditNotes, useInvoice, usePayments, voidInvoice,
 } from '../../../lib/invoices'
+import { useBillingProfile } from '../../../lib/billing'
+import { METHOD_LABEL } from '../../../../shared/payments'
+import { daysOverdue, isOpen } from '../../../../shared/reminders'
+
+import { RecordPaymentForm, UndoPaymentForm } from './PaymentForms'
 import { EMAIL_STATE_LABEL, emailProblem } from '../../../../shared/emails'
 import type { WithId } from '../../../lib/data'
-import type { Invoice, InvoiceLine } from '../../../../shared/billingTypes'
-import { formatLongDate, formatShortDate } from '../../../../shared/dates'
+import type { Invoice, InvoiceLine, Payment } from '../../../../shared/billingTypes'
+import { formatLongDate, formatShortDate, todayInToronto } from '../../../../shared/dates'
 import { formatMonth } from '../../../../shared/invoices'
 import { formatCAD, toCents } from '../../../../shared/money'
 import { BillingNav, centsToInput } from './BillingNav'
@@ -20,8 +25,9 @@ export default function InvoiceDetail() {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const [notice, setNotice] = useState('')
-  const [modal, setModal] = useState<'edit' | 'void' | 'credit' | null>(null)
+  const [modal, setModal] = useState<'edit' | 'void' | 'credit' | 'pay' | null>(null)
   const notes = useCreditNotes(id)
+  const { data: profile } = useBillingProfile(invoice?.customerId ?? '')
 
   async function act(work: () => Promise<string | void>) {
     setProblem(''); setNotice(''); setBusy(true)
@@ -53,6 +59,17 @@ export default function InvoiceDetail() {
       return d.message
     })
   }
+  const remind = () => {
+    if (!window.confirm(`Email ${inv.billTo.name} a payment reminder for ${formatCAD(inv.balance)}?`)) return
+    void act(async () => { await sendPaymentReminder({ invoiceId: inv.id }); return 'Reminder sent.' })
+  }
+  const spendCredit = () => {
+    const credit = profile?.creditBalance ?? 0
+    if (!window.confirm(`Use ${formatCAD(Math.min(credit, inv.balance))} of ${inv.billTo.name}'s account credit on this invoice?`)) return
+    void act(async () => { const r = await applyCredit({ invoiceId: inv.id }); return `${formatCAD(r.amount)} of credit used. ${r.balance ? `${formatCAD(r.balance)} still owing.` : 'Paid in full.'}` })
+  }
+  const owing = issued && isOpen(inv)
+  const late = daysOverdue(inv, todayInToronto())
   const remove = () => {
     if (!window.confirm('Delete this draft? Its visits go back to Ready to bill.')) return
     void act(async () => { await deleteInvoiceDraft({ invoiceId: inv.id }); navigate('/billing/invoices') })
@@ -72,6 +89,8 @@ export default function InvoiceDetail() {
               {inv.period ? ` · ${formatMonth(inv.period.from)}` : inv.source === 'duplicate' ? ' · copy' : ' · one-time'}
               {inv.issueDate ? ` · issued ${formatLongDate(inv.issueDate)}` : ''}
               {inv.dueDate ? ` · due ${formatLongDate(inv.dueDate)}` : ''}
+              {late > 0 ? ` · ${late} day${late === 1 ? '' : 's'} overdue` : ''}
+              {inv.reminders?.lastAt ? ` · last reminder ${formatShortDate(inv.reminders.lastAt)}` : ''}
             </p>
           </div>
           <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => void act(() => openInvoicePdf(inv.id))}>{draft ? 'Preview PDF' : 'PDF'}</button>
@@ -119,6 +138,9 @@ export default function InvoiceDetail() {
             <button className="btn btn-ghost-neutral" disabled={busy} onClick={() => approve(false)}>Approve</button>
             <button className="btn btn-primary" disabled={busy} onClick={() => approve(true)}>Approve and email</button>
           </>}
+          {owing && <button className="btn btn-primary" disabled={busy} onClick={() => setModal('pay')}>Record payment</button>}
+          {owing && (profile?.creditBalance ?? 0) > 0 && <button className="btn btn-ghost-neutral" disabled={busy} onClick={spendCredit}>Use {formatCAD(profile!.creditBalance)} credit</button>}
+          {owing && inv.email && inv.billTo.emails.length > 0 && <button className="btn btn-ghost-neutral" disabled={busy} onClick={remind}>Send reminder</button>}
           {issued && <>
             {inv.billTo.emails.length > 0 && inv.email?.state !== 'queued' && !(inv.email?.state === 'sending' && !stuck(inv.email.sentAt)) && (
               !inv.email || inv.email.state === 'failed'
@@ -136,6 +158,7 @@ export default function InvoiceDetail() {
       {modal === 'edit' && <EditDraft invoice={inv} onClose={() => setModal(null)} />}
       {modal === 'void' && <VoidForm invoice={inv} onClose={() => setModal(null)} />}
       {modal === 'credit' && <CreditForm invoice={inv} onClose={() => setModal(null)} />}
+      {modal === 'pay' && <RecordPaymentForm invoice={inv} onClose={() => setModal(null)} onDone={setNotice} />}
     </Page>
   )
 }
@@ -144,6 +167,7 @@ export default function InvoiceDetail() {
 function CustomerPage({ invoice }: { invoice: WithId<Invoice> }) {
   const payments = usePayments(invoice.id)
   const [copied, setCopied] = useState(false)
+  const [undoing, setUndoing] = useState<WithId<Payment> | null>(null)
   const url = invoice.payToken ? `${window.location.origin}/i/${invoice.payToken}` : ''
   return (
     <section className="card">
@@ -157,19 +181,25 @@ function CustomerPage({ invoice }: { invoice: WithId<Invoice> }) {
       ) : <p className="muted small">The customer's page link is made when the invoice is emailed.</p>}
       {payments.length ? (
         <table className="table">
-          <thead><tr><th>Date</th><th>How</th><th className="num">Amount</th><th className="num">Stripe fee</th></tr></thead>
+          <thead><tr><th>Date</th><th>How</th><th className="num">Amount</th><th className="num">Stripe fee</th><th></th></tr></thead>
           <tbody>
             {payments.map((p) => (
-              <tr key={p.id}>
+              <tr key={p.id} className={p.reversed ? 'muted' : undefined}>
                 <td>{formatShortDate(p.date)}</td>
-                <td>{p.amount < 0 ? 'Refund' : p.method === 'card' ? 'Card' : p.method}{p.stripe?.test ? ' (test)' : ''}{p.stripe?.disputed ? ' · disputed' : ''}{p.toCredit ? <div className="muted small">{formatCAD(Math.abs(p.toCredit))} {p.toCredit > 0 ? 'extra went to account credit' : 'came off account credit'}</div> : null}</td>
+                <td>
+                  {p.reverses ? `Undo ${METHOD_LABEL[p.method]}` : p.amount < 0 ? 'Refund' : METHOD_LABEL[p.method]}{p.stripe?.test ? ' (test)' : ''}{p.stripe?.disputed ? ' · disputed' : ''}{p.reversed ? ' · undone' : ''}
+                  {p.notes && <div className="muted small">{p.notes}</div>}
+                  {p.toCredit ? <div className="muted small">{formatCAD(Math.abs(p.toCredit))} {p.toCredit > 0 ? 'extra went to account credit' : 'came off account credit'}</div> : null}
+                </td>
                 <td className="num">{formatCAD(p.amount)}</td>
                 <td className="num">{p.stripe?.fee != null ? formatCAD(p.stripe.fee) : '-'}</td>
+                <td>{p.method !== 'card' && p.amount > 0 && !p.reversed && <button className="link-btn" onClick={() => setUndoing(p)}>Undo</button>}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      ) : <p className="muted small">No payments yet.</p>}
+      ) : <p className="muted small">No payments yet. Use Record payment for e-Transfers, cash and cheques.</p>}
+      {undoing && <UndoPaymentForm payment={undoing} onClose={() => setUndoing(null)} />}
     </section>
   )
 }

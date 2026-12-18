@@ -158,7 +158,7 @@ describe('property notes', () => {
 })
 
 describe('billing data', () => {
-  const adminOnly = ['billingProfiles', 'serviceRecords', 'invoices', 'payments', 'creditNotes', 'billingRuns', 'auditLog']
+  const adminOnly = ['billingProfiles', 'serviceRecords', 'invoices', 'payments', 'creditNotes', 'billingRuns', 'auditLog', 'creditAdjustments']
   const serverOnly = ['invoiceLinks', 'counters', 'stripeEvents', 'emailEvents', 'emailQueue', 'emailMessages']
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {

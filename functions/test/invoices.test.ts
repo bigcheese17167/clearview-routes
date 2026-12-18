@@ -79,7 +79,7 @@ describe('month-end run', () => {
     const again = await runMonthlyBilling(MONTH, ADMIN)
     expect(again.created).toEqual([])
     expect((await db().collection('invoices').get()).size).toBe(2)
-  })
+  }, 30_000) // two runs fighting over the same documents: the emulator's transaction retries can take several seconds on CI
   it('a deleted draft frees its visits and a rerun doesn’t bring it back', async () => {
     await runMonthlyBilling(MONTH, ADMIN)
     await call(deleteInvoiceDraft, { invoiceId: `${MONTH}_c1` })

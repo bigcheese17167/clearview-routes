@@ -3,9 +3,8 @@
 // (webhook) mark each email delivered, bounced or marked as spam.
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https'
-import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { logger } from 'firebase-functions/v2'
-import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { FieldValue, getFirestore, type Transaction } from 'firebase-admin/firestore'
 import { FUNCTIONS_REGION } from '../../shared/billingSettings'
 import type { BillingSettings, EmailLogEntry, Invoice, InvoiceEmail } from '../../shared/billingTypes'
 import { todayInToronto } from '../../shared/dates'
@@ -89,6 +88,19 @@ export async function queueInvoiceEmails(ids: string[], actor: string, again = f
   return results
 }
 
+/**
+ * Reserves room for n emails in today's count, inside the caller's transaction. False when today's limit
+ * (Resend's free plan: 100 a day) would be passed; the email then waits for tomorrow.
+ */
+export async function takeEmailRoom(tx: Transaction, n: number, s: Pick<BillingSettings, 'dailyEmailLimit'>): Promise<boolean> {
+  const counter = db().doc(`counters/email-${todayInToronto()}`)
+  const count = ((await tx.get(counter)).data()?.count as number | undefined) ?? 0
+  const limit = typeof s.dailyEmailLimit === 'number' && s.dailyEmailLimit > 0 ? s.dailyEmailLimit : 90
+  if (count + n > limit) return false
+  tx.set(counter, { count: count + n })
+  return true
+}
+
 type Claim = { inv: Invoice; s: BillingSettings; to: string[]; intended: string[]; test: boolean; attempt: number }
 
 /**
@@ -140,7 +152,7 @@ async function deliver(invoiceId: string, c: Claim, apiKey: string): Promise<boo
       tx.update(invRef(invoiceId), {
         email: { ...cur.email, state: 'sent', messageId: id, sentAt: at },
         emailLog: logged(cur, { at, event: c.test ? 'Sent (test mode)' : 'Sent', to: c.to, messageId: id }),
-        ...(cur.status === 'approved' ? { status: 'sent' } : {}),
+        ...(cur.status === 'approved' ? { status: cur.paid > 0 ? 'partial' : 'sent' } : {}),
       })
       tx.set(db().doc(`emailMessages/${id}`), { invoiceId, attempt: c.attempt, at })
       audit({ actor: 'system', action: 'invoice.email', target: `invoices/${invoiceId}`, after: { to: c.to, test: c.test, messageId: id, attempt: c.attempt } }, tx)
@@ -200,11 +212,6 @@ export const sendInvoiceEmails = onCall(opts, async (req) => {
   return { results, ...sending }
 })
 
-/** 8 a.m. every day, Windsor time: sends whatever didn't fit under yesterday's limit. Stage 7 adds reminders here. */
-export const dailyEmails = onSchedule({ schedule: '0 8 * * *', timeZone: 'America/Toronto', region: FUNCTIONS_REGION, timeoutSeconds: 540, secrets: [RESEND_API_KEY] }, async () => {
-  const r = await processEmailQueue()
-  if (r.sent || r.failed || r.waiting) logger.info('Daily emails', r)
-})
 
 // ---- Delivery reports from Resend ----
 

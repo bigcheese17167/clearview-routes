@@ -4,6 +4,7 @@ import { saveBillingSettings, useBillingSettings } from '../../../lib/billing'
 import type { BillingSettings as Settings } from '../../../../shared/billingTypes'
 import { HST_NUMBER } from '../../../../shared/billingSettings'
 import { PLACEHOLDERS } from '../../../../shared/emails'
+import { HOLD_AFTER_DAYS, MAX_AUTO_OVERDUE_REMINDERS } from '../../../../shared/reminders'
 import { BillingNav } from './BillingNav'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -34,6 +35,9 @@ export default function BillingSettings() {
       hst && !HST_NUMBER.test(hst) && 'HST numbers look like 123456789 RT0001.',
       !(s!.defaultTermsDays >= 0 && s!.defaultTermsDays <= 90) && 'Payment terms must be 0 to 90 days.',
       !(s!.reminderEveryDays >= 1 && s!.reminderEveryDays <= 60) && 'Reminders must be every 1 to 60 days.',
+      !(Number.isInteger(s!.upcomingReminderDays) && s!.upcomingReminderDays >= 0 && s!.upcomingReminderDays <= 30) && 'The due-soon reminder must be 0 to 30 days before.',
+      !s!.upcomingEmailMessage.trim() && 'The due-soon reminder message can\'t be empty.',
+      !s!.overdueEmailMessage.trim() && 'The overdue reminder message can\'t be empty.',
       !EMAIL.test(s!.fromEmail) && 'Send-from address isn\'t valid.',
       !(Number.isInteger(s!.dailyEmailLimit) && s!.dailyEmailLimit >= 1 && s!.dailyEmailLimit <= 1000) && 'Daily email limit must be 1 to 1000.',
       !s!.invoiceEmailSubject.trim() && 'The email subject can\'t be empty.',
@@ -109,14 +113,32 @@ export default function BillingSettings() {
             <textarea className="input" rows={6} value={s.invoiceEmailMessage} onChange={(e) => set('invoiceEmailMessage', e.target.value)} />
           </Field>
           <p className="muted small">You can use {PLACEHOLDERS.join(' ')}. The amount, due date, e-Transfer instructions and the PDF are added automatically.</p>
+          <label className="check"><input type="checkbox" {...check('autoSendMonthly')} /> Send month-end invoices without my approval</label>
+          <p className="muted small">Not used yet: month-end invoices always wait for you to approve them.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Payment reminders and overdue balances</legend>
+          <label className="check"><input type="checkbox" {...check('autoReminders')} /> Send payment reminders automatically (8 a.m. each day)</label>
           <div className="form-row">
+            <Field label="Due-soon reminder (days before due, 0 = none)">
+              <input className="input" type="number" min={0} max={30} value={s.upcomingReminderDays} onChange={(e) => set('upcomingReminderDays', Number(e.target.value))} />
+            </Field>
             <Field label="Overdue reminder every (days)">
               <input className="input" type="number" min={1} max={60} value={s.reminderEveryDays} onChange={(e) => set('reminderEveryDays', Number(e.target.value))} />
             </Field>
           </div>
-          <label className="check"><input type="checkbox" {...check('autoReminders')} /> Send overdue reminders automatically</label>
-          <label className="check"><input type="checkbox" {...check('autoSendMonthly')} /> Send month-end invoices without my approval</label>
-          <p className="muted small">Reminders and automatic month-end sending start in a later update.</p>
+          <p className="muted small">Only for invoices that were emailed. The first overdue reminder goes the day after the due date; automatic reminders stop after {MAX_AUTO_OVERDUE_REMINDERS}. You can always send one by hand from the Outstanding page. Test mode above applies to reminders too.</p>
+          <Field label="Due-soon reminder message">
+            <textarea className="input" rows={4} value={s.upcomingEmailMessage} onChange={(e) => set('upcomingEmailMessage', e.target.value)} />
+          </Field>
+          <Field label="Overdue reminder message">
+            <textarea className="input" rows={5} value={s.overdueEmailMessage} onChange={(e) => set('overdueEmailMessage', e.target.value)} />
+          </Field>
+          <p className="muted small">You can use {PLACEHOLDERS.join(' ')}. What's owing, the pay link and e-Transfer instructions are added automatically.</p>
+          <label className="check"><input type="checkbox" {...check('showOverdueOnRoutes')} /> Show "Overdue balance" next to customers on the day route (only admins see it)</label>
+          <label className="check"><input type="checkbox" {...check('holdOverdueAutomatically')} /> Put a customer's recurring visits on hold when an invoice is {HOLD_AFTER_DAYS}+ days overdue</label>
+          <p className="muted small">Off by default. When on, the hold lifts by itself the morning after they pay. You can also hold or release anyone by hand on their Billing card.</p>
         </fieldset>
 
         {problem && <p className="error">{problem}</p>}

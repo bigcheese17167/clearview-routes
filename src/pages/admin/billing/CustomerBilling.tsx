@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Field, Modal } from '../../../components'
 import { saveBillingProfile, useBillingProfile, useBillingSettings, useServices } from '../../../lib/billing'
+import { changeAccountCredit, requestId } from '../../../lib/invoices'
 import type { WithId } from '../../../lib/data'
 import type { Customer } from '../../../lib/types'
 import type { BillingArrangement, BillingProfile, PaymentMethod, Service } from '../../../../shared/billingTypes'
@@ -16,6 +17,7 @@ export function CustomerBilling({ customer }: { customer: WithId<Customer> }) {
   const { settings } = useBillingSettings()
   const { items: services } = useServices()
   const [editing, setEditing] = useState(false)
+  const [crediting, setCrediting] = useState(false)
   if (profile === undefined || !settings) return null
   const p = profile ?? emptyProfile(settings.defaultTermsDays)
   const custom = Object.entries(p.prices)
@@ -38,11 +40,14 @@ export function CustomerBilling({ customer }: { customer: WithId<Customer> }) {
           </dd>
           <dt>Terms</dt><dd>{p.termsDays === 0 ? 'Due on receipt' : `Net ${p.termsDays}`}{p.preferredMethod ? ` · prefers ${label(PAYMENT_METHODS, p.preferredMethod)}` : ''}</dd>
           <dt>Own prices</dt><dd>{custom.length ? custom.map(([id, c]) => `${services?.find((s) => s.id === id)?.name ?? id} ${formatCAD(c)}`).join(', ') : 'Standard prices'}</dd>
-          <dt>Credit on account</dt><dd>{formatCAD(p.creditBalance)}{p.prepaidBalance ? ` · prepaid ${formatCAD(p.prepaidBalance)}` : ''}</dd>
-          {p.onHold && <><dt>Status</dt><dd><span className="tag tag-warn">Recurring visits on hold</span></dd></>}
+          <dt>Credit on account</dt><dd>{formatCAD(p.creditBalance)}{p.prepaidBalance ? ` · prepaid ${formatCAD(p.prepaidBalance)}` : ''}
+            {' '}<button className="link-btn" onClick={() => setCrediting(true)}>Add or remove credit</button>
+            <div className="muted small">Used up automatically on their next invoice.</div></dd>
+          {p.onHold && <><dt>Status</dt><dd><span className="tag tag-warn">Recurring visits on hold</span>{p.holdReason === 'overdue' && <span className="muted small"> · overdue invoice; lifts by itself once paid</span>}</dd></>}
           {p.notes && <><dt>Billing notes</dt><dd>{p.notes}</dd></>}
         </dl>
       )}
+      {crediting && <CreditAdjustForm customerId={customer.id} balance={p.creditBalance} onClose={() => setCrediting(false)} />}
       {editing && <ProfileForm customer={customer} profile={p} services={(services ?? []).filter((s) => s.active)} onClose={() => setEditing(false)} />}
     </section>
   )
@@ -141,6 +146,44 @@ function ProfileForm({ customer, profile, services, onClose }: { customer: WithI
         <div className="form-actions">
           <button type="button" className="btn btn-ghost-neutral" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+/** Add account credit (goodwill, money paid with no invoice) or take it off (credit paid back). Kept with a reason. */
+function CreditAdjustForm({ customerId, balance, onClose }: { customerId: string; balance: number; onClose: () => void }) {
+  const [direction, setDirection] = useState<'add' | 'remove'>('add')
+  const [amount, setAmount] = useState('')
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [rid] = useState(requestId)
+  async function submit() {
+    setError('')
+    try {
+      const cents = toCents(amount)
+      if (cents <= 0) throw new Error('Enter an amount above $0.')
+      setBusy(true)
+      await changeAccountCredit({ customerId, amount: direction === 'add' ? cents : -cents, reason, requestId: rid })
+      onClose()
+    } catch (e) { setError((e as Error).message); setBusy(false) }
+  }
+  return (
+    <Modal title="Account credit" onClose={onClose}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+        <p className="muted small">They have {formatCAD(balance)} of credit now. Overpayments are added by themselves; use this for anything else.</p>
+        <label className="check"><input type="radio" checked={direction === 'add'} onChange={() => setDirection('add')} /> Add credit (goodwill, money received with no invoice)</label>
+        <label className="check"><input type="radio" checked={direction === 'remove'} onChange={() => setDirection('remove')} /> Remove credit (paid back to the customer)</label>
+        <div className="form-row">
+          <Field label="Amount ($)"><input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label="Reason"><input className="input" value={reason} maxLength={300} placeholder="e.g. Sorry for the missed cut" onChange={(e) => setReason(e.target.value)} /></Field>
+        </div>
+        {error && <p className="error">{error}</p>}
+        <div className="form-actions">
+          <button type="button" className="btn btn-ghost-neutral" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={busy}>Save</button>
         </div>
       </form>
     </Modal>

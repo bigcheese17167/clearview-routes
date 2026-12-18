@@ -13,5 +13,6 @@ export {
   approveInvoices, buildMonthlyDrafts, createCreditNote, createInvoiceDraft, deleteInvoiceDraft, duplicateInvoice,
   getInvoicePdf, monthlyDrafts, refreshInvoiceDraft, updateInvoiceDraft, voidInvoice,
 } from './invoices'
-export { dailyEmails, resendWebhook, sendInvoiceEmails } from './emails'
+export { resendWebhook, sendInvoiceEmails } from './emails'
+export { applyCredit, changeAccountCredit, dailyEmails, recordPayment, sendPaymentReminder, undoPayment } from './accounts'
 export { getPublicInvoice, getPublicInvoicePdf, startInvoicePayment, stripeWebhook } from './payments'

@@ -14,6 +14,7 @@ import BillingSettings from './pages/admin/billing/BillingSettings'
 import ServiceRecords from './pages/admin/billing/ServiceRecords'
 import Invoices from './pages/admin/billing/Invoices'
 import InvoiceDetail from './pages/admin/billing/InvoiceDetail'
+import Outstanding from './pages/admin/billing/Outstanding'
 import CrewCustomers from './pages/crew/CrewCustomers'
 import CrewCustomer from './pages/crew/CrewCustomer'
 
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="/billing/records" element={<ServiceRecords />} />
           <Route path="/billing/invoices" element={<Invoices />} />
           <Route path="/billing/invoices/:id" element={<InvoiceDetail />} />
+          <Route path="/billing/outstanding" element={<Outstanding />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       ) : (

@@ -13,7 +13,7 @@ import { formatCAD } from '../../shared/money'
 import { recipients, renderReceiptEmail } from '../../shared/emails'
 import { applyPayment, MIN_CARD_PAYMENT, payUrl, publicInvoice, reusableCheckout, stripeKeyState } from '../../shared/payments'
 import { audit } from './audit'
-import { MailError, mailer } from './emails'
+import { MailError, mailer, takeEmailRoom } from './emails'
 import { ISSUED, pdfStore, settings, strip } from './invoices'
 import { invoiceForToken } from './payLinks'
 import { invoicePdf } from './pdf'
@@ -64,6 +64,8 @@ export const stripeApi = {
   },
   createCheckout: (params: Record<string, unknown>, idempotencyKey: string, key: string) =>
     stripeApi.request<CheckoutSession>('POST', 'checkout/sessions', key, params, idempotencyKey),
+  expireCheckout: (id: string, key: string) =>
+    stripeApi.request<{ id: string; status?: string }>('POST', `checkout/sessions/${encodeURIComponent(id)}/expire`, key, {}),
   paymentIntent: (id: string, key: string) =>
     stripeApi.request<PaymentIntentInfo>('GET', `payment_intents/${encodeURIComponent(id)}?expand[]=latest_charge.balance_transaction`, key),
 }
@@ -184,8 +186,8 @@ async function recordStripeMoney(eventId: string, invoiceId: string, paymentId: 
       if (!inv) logger.error('Stripe payment for an unknown invoice', { invoiceId, paymentId })
       return null
     }
-    const r = applyPayment(inv, amount)
     const date = todayInToronto()
+    const r = applyPayment(inv, amount, date)
     const payment: Payment = strip({
       invoiceId, customerId: inv.customerId, amount, method: 'card', date, stripe, recordedBy: 'stripe',
       ...(r.toCredit ? { toCredit: r.toCredit } : {}),
@@ -259,10 +261,10 @@ export async function handleStripeEvent(ev: StripeEvent, key = stripeKey()): Pro
 }
 
 /**
- * Thanks the customer for a card payment. Uses the same Resend key, daily count and test mode as invoice emails.
+ * Thanks the customer for a payment (card, or one entered by hand with "Email a receipt" ticked). Uses the same Resend key, daily count and test mode as invoice emails.
  * A receipt that can't go out (email not set up, daily limit) is noted on the invoice and not retried.
  */
-async function sendReceipt(invoiceId: string, inv: Invoice, paymentId: string, amount: number, date: string) {
+export async function sendReceipt(invoiceId: string, inv: Invoice, paymentId: string, amount: number, date: string, method: Payment['method'] = 'card') {
   const note = async (event: string, detail?: string, to?: string[]) => {
     await db().runTransaction(async (tx) => {
       const cur = (await tx.get(invRef(invoiceId))).data() as Invoice | undefined
@@ -275,16 +277,9 @@ async function sendReceipt(invoiceId: string, inv: Invoice, paymentId: string, a
     const s: BillingSettings = await settings()
     const r = recipients(inv, s)
     if (!r.intended.length) return note('Receipt not sent', 'No email address on file.')
-    const counter = db().doc(`counters/email-${todayInToronto()}`)
-    const limit = typeof s.dailyEmailLimit === 'number' && s.dailyEmailLimit > 0 ? s.dailyEmailLimit : 90
-    const room = await db().runTransaction(async (tx) => {
-      const count = ((await tx.get(counter)).data()?.count as number | undefined) ?? 0
-      if (count + r.to.length > limit) return false
-      tx.set(counter, { count: count + r.to.length })
-      return true
-    })
+    const room = await db().runTransaction((tx) => takeEmailRoom(tx, r.to.length, s))
     if (!room) return note('Receipt not sent', 'Today\'s email limit was reached.')
-    const e = renderReceiptEmail(inv, amount, date, s, r.intended, inv.payToken ? payUrl(s.appUrl, inv.payToken) : undefined)
+    const e = renderReceiptEmail(inv, amount, date, s, r.intended, inv.payToken ? payUrl(s.appUrl, inv.payToken) : undefined, method)
     await mailer.send({ from: e.from, to: r.to, reply_to: e.replyTo, subject: e.subject, html: e.html, text: e.text, attachments: [], tags: [{ name: 'receipt', value: invoiceId }] },
       `receipt-${paymentId}`, apiKey)
     await note(r.test ? 'Receipt sent (test mode)' : 'Receipt sent', undefined, r.to)

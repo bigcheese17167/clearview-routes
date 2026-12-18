@@ -14,7 +14,9 @@ export interface Service {
 }
 
 export type BillingArrangement = 'per-visit' | 'monthly' | 'seasonal' | 'prepaid' | 'one-time'
-export type PaymentMethod = 'card' | 'etransfer' | 'cash' | 'cheque' | 'other'
+export type PaymentMethod = 'card' | 'etransfer' | 'cash' | 'cheque' | 'other' | 'credit'
+/** Ways money can be entered by hand. 'credit' (account credit used on an invoice) is not money received. */
+export type ManualMethod = 'etransfer' | 'cash' | 'cheque' | 'other'
 
 /** billingProfiles/{customerId}: same ID as the customer, so nothing is duplicated. Written by the server. */
 export interface BillingProfile {
@@ -31,6 +33,8 @@ export interface BillingProfile {
   creditBalance: Cents // money on account (overpayments, credits)
   prepaidBalance: Cents // prepaid services not yet used
   onHold: boolean // recurring visits paused until paid
+  /** Set when the daily check put the customer on hold for an overdue invoice; it lifts the hold itself once paid. */
+  holdReason?: 'overdue'
   notes?: string
 }
 
@@ -144,6 +148,14 @@ export interface Invoice {
   payToken?: string
   /** The latest Stripe checkout page opened from the customer's page, reused while it's still valid. */
   checkout?: { sessionId: string; url: string; amount: Cents; expiresAt: number }
+  /** Payment reminders sent for this invoice (Stage 7). Dates are yyyy-mm-dd in Windsor. */
+  reminders?: ReminderState
+}
+
+export interface ReminderState {
+  upcomingAt?: string // the one "due soon" reminder
+  overdueCount: number // overdue reminders sent (automatic and by hand)
+  lastAt?: string // the latest reminder of any kind
 }
 
 /** creditNotes/{id}: money taken off an issued invoice. The invoice itself never changes otherwise. */
@@ -179,6 +191,9 @@ export interface Payment {
   /** Part of the amount that went on (or, for a refund, came off) the customer's account credit instead of the invoice. */
   toCredit?: Cents
   recordedBy: string // admin email, or "stripe"
+  /** A payment entered by mistake is never deleted: it is reversed by a second, negative payment (Stage 7). */
+  reversed?: { by: string; at: string; reason: string; paymentId: string }
+  reverses?: string // on the negative payment: the payment it cancels
 }
 
 /** settings/billing: business details printed on invoices and the automation switches. Admin edits. */
@@ -198,7 +213,7 @@ export interface BillingSettings {
   autoReminders: boolean
   autoServiceRecords: boolean // master switch for creating records from completed jobs
   autoMonthlyDrafts: boolean // build draft invoices automatically at 6 a.m. on the 1st
-  holdOverdueAutomatically: boolean
+  holdOverdueAutomatically: boolean // put recurring visits on hold when an invoice is 30+ days overdue
   // Email (Stage 5)
   fromEmail: string // must be on the domain verified in Resend
   emailTestMode: boolean // on: every email goes to the business's own address instead of the customer
@@ -207,4 +222,9 @@ export interface BillingSettings {
   invoiceEmailMessage: string
   // Customer page and card payments (Stage 6)
   appUrl: string // where the app is hosted; invoice links point here
+  // Reminders and overdue balances (Stage 7)
+  upcomingReminderDays: number // a "due soon" reminder this many days before the due date; 0 = none
+  upcomingEmailMessage: string
+  overdueEmailMessage: string
+  showOverdueOnRoutes: boolean // "Overdue balance" tag on the day route (admins only)
 }

@@ -1,5 +1,5 @@
 import type { BillingSettings } from './billingTypes'
-import { DEFAULT_INVOICE_MESSAGE, DEFAULT_INVOICE_SUBJECT } from './emails'
+import { DEFAULT_INVOICE_MESSAGE, DEFAULT_INVOICE_SUBJECT, DEFAULT_OVERDUE_MESSAGE, DEFAULT_UPCOMING_MESSAGE } from './emails'
 import { DEFAULT_APP_URL } from './payments'
 
 /** Starting values for settings/billing, from what Liam gave us. Editable on the Billing settings page. */
@@ -25,6 +25,10 @@ export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
   invoiceEmailSubject: DEFAULT_INVOICE_SUBJECT,
   invoiceEmailMessage: DEFAULT_INVOICE_MESSAGE,
   appUrl: DEFAULT_APP_URL,
+  upcomingReminderDays: 3,
+  upcomingEmailMessage: DEFAULT_UPCOMING_MESSAGE,
+  overdueEmailMessage: DEFAULT_OVERDUE_MESSAGE,
+  showOverdueOnRoutes: true,
 }
 
 /** HST is charged only once a registration number is saved. */
